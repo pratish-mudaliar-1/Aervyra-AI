@@ -1,0 +1,56 @@
+# Aervyra — .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.npm/
+
+
+# Data files (logs, databases, CSVs)
+data/
+*.db
+*.csv
+
+# Secrets — NEVER commit API keys or env files
+.env
+*.env
+secrets.yaml
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.bak
+
+# Embedded Python (scratch installs)
+python311/
+python_embed.zip
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Matplotlib figures (generated, not source)
+*.png
+*.pdf

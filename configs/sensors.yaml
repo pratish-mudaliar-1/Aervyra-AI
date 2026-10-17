@@ -1,0 +1,78 @@
+# configs/sensors.yaml
+# --------------------
+# Physical layout of bench test enclosure and spatial temperature sensors.
+
+enclosure:
+  length_m: 0.30     # X dimension (m)
+  width_m: 0.30      # Y dimension (m)
+  height_m: 0.20     # Z dimension (m)
+
+sensors:
+  - id: "ds18b20_box_core"
+    label: "Thermal Mass Core"
+    type: "DS18B20"
+    channel: "GPIO_4"
+    x_m: 0.15
+    y_m: 0.15
+    z_m: 0.10
+    is_indoor: true
+
+  - id: "ds18b20_north"
+    label: "North Chamber Wall"
+    type: "DS18B20"
+    channel: "GPIO_4"
+    x_m: 0.15
+    y_m: 0.25
+    z_m: 0.10
+    is_indoor: true
+
+  - id: "ds18b20_south"
+    label: "South Chamber Wall"
+    type: "DS18B20"
+    channel: "GPIO_4"
+    x_m: 0.15
+    y_m: 0.05
+    z_m: 0.10
+    is_indoor: true
+
+  - id: "ds18b20_ceiling"
+    label: "Ceiling Plenum Sensor"
+    type: "DS18B20"
+    channel: "GPIO_4"
+    x_m: 0.15
+    y_m: 0.15
+    z_m: 0.18
+    is_indoor: true
+
+  - id: "dht22_ambient"
+    label: "External Ambient Sensor"
+    type: "DHT22"
+    channel: "GPIO_19"
+    x_m: 0.05
+    y_m: 0.25
+    z_m: 0.15
+    is_indoor: false
+
+  - id: "ina226_rail"
+    label: "Actuator Power Rail"
+    type: "INA226"
+    channel: "I2C_0x40"
+    x_m: null
+    y_m: null
+    z_m: null
+    is_indoor: false
+
+spatial:
+  method: "idw"
+  parameters:
+    power: 2.0
+  grid:
+    nx: 15
+    ny: 15
+    nz: 10
+    slice_height_m: 0.10
+  max_distance_to_sensor_m: 0.15
+  hull_margin_m: 0.03
+  stale_after_s: 120.0
+  min_valid_sensors: 3
+  low_confidence_below: 4

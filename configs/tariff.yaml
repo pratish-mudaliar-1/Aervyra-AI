@@ -1,0 +1,57 @@
+# configs/tariff.yaml
+# --------------------
+# Mumbai (MSEDCL / Mahavitaran) time-of-day tariff configuration.
+#
+# FILL EVERY FIELD from the current licensee order before running.
+# The agent will REFUSE TO START if any field contains "TODO".
+#
+# How to fill this file:
+#   1. Download the current MSEDCL tariff order from:
+#      https://www.mahadiscom.in/tariff-order/
+#   2. Find the LT-II Commercial or HT tariff schedule that applies to
+#      the installation.
+#   3. Copy the exact effective date and rate from the ORDER (not a summary).
+#   4. Record the document URL in the `source_url` field below.
+#
+# NOTE: The time-of-day (ToD) charge is expressed as a PERCENTAGE of the
+# base energy charge (positive = surcharge, negative = rebate).
+# Mumbai windows: 00-09 off-peak, 09-17 solar hours, 17-24 evening peak.
+# These are defined in tod_windows below; change them if the order differs.
+
+version: TODO                    # FILL: e.g. "2024-04-01"
+effective_date: TODO             # FILL: ISO date, e.g. "2024-04-01"
+source_url: TODO                 # FILL: URL of the MSEDCL tariff order PDF
+licensee: "MSEDCL"
+
+# Base energy charge (before ToD adjustment)
+energy_charge_rs_per_kwh: TODO   # FILL: e.g. 8.50
+
+# ToD windows — surcharge / rebate as a fraction of energy_charge
+# (0.20 = +20 % surcharge; -0.20 = 20 % rebate)
+tod_windows:
+  - name:        "off_peak"
+    start_h:      0              # 00:00 — inclusive
+    end_h:        9              # 09:00 — exclusive
+    tod_fraction: TODO           # FILL from licensee order (often negative = rebate)
+
+  - name:        "solar"
+    start_h:      9
+    end_h:       17
+    tod_fraction: TODO           # FILL (often 0.0 or a small rebate)
+
+  - name:        "evening_peak"
+    start_h:     17
+    end_h:       24
+    tod_fraction: TODO           # FILL (often positive = surcharge)
+
+# Peak demand charge
+peak_demand_charge_rs_per_kva_month: TODO   # FILL from licensee order
+
+# Flat tariff mode — set to true to disable ToD and use energy_charge only.
+# Used for the FLAT-TARIFF SANITY TEST (section 12 of master prompt).
+flat_mode: false
+
+# Time-compression factor for bench runs.
+# 1.0 = real time; 60.0 = 1 bench minute represents 1 real hour.
+# Set in experiment scripts, not here; leave 1.0 for normal operation.
+time_compression_factor: 1.0

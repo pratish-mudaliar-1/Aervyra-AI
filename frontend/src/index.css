@@ -1,0 +1,314 @@
+/* ==========================================================================
+   Aervyra Operator Console — Design System
+   Engineering Instrument Panel / Lab Notebook / Financial Terminal
+   ========================================================================== */
+
+:root {
+  --bg-main: #F7F6F2;
+  --bg-panel: #FFFFFF;
+  --bg-sidebar: #EFEFEA;
+  --border-line: #D8D6D0;
+  --border-dark: #A8A6A0;
+  --text-main: #111111;
+  --text-muted: #555550;
+  --text-dim: #777770;
+
+  /* Semantic Alerts */
+  --color-fault: #BA1A1A;
+  --bg-fault: #FFDAD6;
+  --color-warning: #825500;
+  --bg-warning: #FFDEA2;
+  --color-ok: #1B6D2F;
+  --bg-ok: #B8F5B8;
+
+  /* Tariff Windows */
+  --tariff-offpeak: #E2F0D9;
+  --tariff-peak: #FCE4D6;
+  --tariff-solar: #FFF2CC;
+  --tariff-standard: #EDEDED;
+
+  /* Font */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+/* Tabular figures and monospace */
+.mono, .number, .timestamp, .badge-id {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1;
+}
+
+/* Layout Shell */
+.app-container {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+.left-rail {
+  width: 200px;
+  min-width: 200px;
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-line);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.main-viewport {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--bg-main);
+}
+
+.top-bar {
+  height: 48px;
+  min-height: 48px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.content-pane {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+/* Source Badges */
+.source-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border-radius: 2px;
+}
+
+.source-badge.simulated {
+  background-color: #222222;
+  color: #FFFFFF;
+  border: 1px solid #000000;
+}
+
+.source-badge.hardware {
+  background-color: #004D40;
+  color: #E0F2F1;
+  border: 1px solid #00251A;
+}
+
+/* Link State Indicator */
+.link-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.link-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.link-dot.connected { background-color: var(--color-ok); }
+.link-dot.heartbeat-lost { background-color: var(--color-warning); }
+.link-dot.local-thermostat { background-color: var(--color-fault); }
+
+/* Navigation Rail */
+.nav-brand {
+  padding: 14px 16px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border-line);
+  font-size: 14px;
+}
+
+.nav-links {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.nav-item {
+  display: block;
+  padding: 8px 16px;
+  color: var(--text-main);
+  text-decoration: none;
+  font-size: 13px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.nav-item.active {
+  background-color: #E2E1DC;
+  font-weight: 600;
+  border-left-color: var(--text-main);
+}
+
+.nav-item.disabled {
+  color: var(--text-dim);
+  cursor: not-allowed;
+}
+
+/* Ruled Instrument Sections & Tables */
+.instrument-section {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-line);
+  border-radius: 2px;
+  margin-bottom: 16px;
+}
+
+.section-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-line);
+  font-weight: 600;
+  font-size: 13px;
+  background-color: #FAFAF7;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.section-body {
+  padding: 14px;
+}
+
+table.ruled-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+table.ruled-table th {
+  background-color: #FAFAF7;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-dark);
+}
+
+table.ruled-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-line);
+}
+
+/* Metric Display Cards */
+.metrics-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.metric-cell {
+  flex: 1;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-line);
+  border-radius: 2px;
+  padding: 12px 14px;
+}
+
+.metric-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.metric-value {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.metric-unit {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+
+/* Buttons and Inputs */
+button.btn-primary, button.btn-secondary {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-family: var(--font-sans);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+button.btn-primary {
+  background-color: #222222;
+  color: #FFFFFF;
+  border: 1px solid #000000;
+}
+
+button.btn-secondary {
+  background-color: #FFFFFF;
+  color: var(--text-main);
+  border: 1px solid var(--border-dark);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input.input-field, select.select-field {
+  padding: 6px 10px;
+  font-size: 13px;
+  border: 1px solid var(--border-dark);
+  border-radius: 2px;
+  background-color: #FFFFFF;
+}
+
+/* Error and Alert Panels */
+.error-panel {
+  padding: 12px 14px;
+  background-color: var(--bg-fault);
+  color: var(--color-fault);
+  border: 1px solid #FFB4AB;
+  border-radius: 2px;
+  margin-bottom: 14px;
+  font-family: var(--font-sans);
+}
+
+.notice-panel {
+  padding: 12px 14px;
+  background-color: #ECEAE4;
+  border: 1px solid var(--border-line);
+  border-radius: 2px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}

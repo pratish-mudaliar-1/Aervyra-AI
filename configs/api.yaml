@@ -1,0 +1,32 @@
+# configs/api.yaml
+# -----------------
+# Aervyra FastAPI Backend Configuration.
+
+host: "127.0.0.1"
+port: 8000
+
+# Secret key for signing sessions and CSRF tokens.
+# Overridden by environment variable AERVYRA_API_SECRET_KEY if present.
+secret_key: "aervyra-prototype-insecure-dev-key-change-in-production"
+
+# Auth and Session Policies
+session_ttl_s: 86400              # 24 hours
+min_password_length: 8
+max_login_failures: 5
+lockout_duration_s: 900           # 15 minutes
+rate_limit_login_per_minute: 10
+
+# Security and Access Toggles
+guest_viewer_enabled: false       # Default OFF: require login for all access
+hardware_source_enabled: false    # Default OFF: admin must toggle to allow hardware imports
+
+# Upload Limits
+max_upload_size_mb: 10
+max_upload_rows: 50000
+
+# Allowed CORS Origins
+cors_origins:
+  - "http://localhost:3000"
+  - "http://127.0.0.1:3000"
+  - "http://localhost:5173"
+  - "http://127.0.0.1:5173"
