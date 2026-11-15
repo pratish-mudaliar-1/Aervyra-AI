@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { CycleItem, RunRecord, RunSummary, TariffResponse } from "../api/types";
 import { SourceBadge } from "../components/SourceBadge";
 import { NoData } from "../components/ErrorPanel";
+import { TariffClockSlider } from "../components/TariffClockSlider";
 import { useRun } from "../context/RunContext";
 import { MetricChart, DataPoint, TariffBand } from "../components/MetricChart";
 
@@ -133,6 +134,12 @@ export const CostView: React.FC = () => {
           <SourceBadge source={summary.source} />
         </div>
       </div>
+
+      {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
+      <TariffClockSlider
+        tariff={tariff}
+        currentPowerW={cycles.length > 0 ? (cycles[cycles.length - 1].power_w || 0) : 0}
+      />
 
       {/* Side-by-Side Comparison Matrix */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 16 }}>

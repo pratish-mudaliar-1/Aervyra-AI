@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { ModelParams, RunRecord, RunSummary, TariffResponse } from "../api/types";
 import { SourceBadge } from "../components/SourceBadge";
 import { NoData } from "../components/ErrorPanel";
+import { TariffClockSlider } from "../components/TariffClockSlider";
 import { useRun } from "../context/RunContext";
 
 export const OverviewView: React.FC = () => {
@@ -151,6 +152,12 @@ export const OverviewView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
+      <TariffClockSlider
+        tariff={tariff}
+        currentPowerW={latestCycle?.power_w !== undefined ? Number(latestCycle.power_w) : 0}
+      />
 
       {/* Instrument Panels Grid */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
