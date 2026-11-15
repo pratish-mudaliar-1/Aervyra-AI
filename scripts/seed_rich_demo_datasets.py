@@ -13,10 +13,12 @@ for judging demonstrations:
 from datetime import datetime, timedelta, timezone
 import sqlite3
 import math
+from aervyra.logger import _CREATE_TABLE_SQL
 
 def seed_all():
     conn = sqlite3.connect("data/aervyra.db")
     cur = conn.cursor()
+    cur.execute(_CREATE_TABLE_SQL)
 
     # Clear previous demo runs to prevent clutter while keeping hardware batches intact
     demo_run_ids = [

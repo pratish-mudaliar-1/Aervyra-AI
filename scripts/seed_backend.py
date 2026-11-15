@@ -12,6 +12,8 @@ dst_conn = sqlite3.connect(dst_path)
 cur = src_conn.cursor()
 cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='steps'")
 create_sql = cur.fetchone()[0]
+if "CREATE TABLE IF NOT EXISTS" not in create_sql:
+    create_sql = create_sql.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS")
 dst_conn.execute(create_sql)
 
 cur.execute("SELECT * FROM steps")
