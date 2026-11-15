@@ -162,6 +162,30 @@ export interface MvResponse {
   message?: string | null;
 }
 
+export interface CostWhatIfResponse {
+  run_id: string;
+  target_time: string;
+  source: string;
+  label: string;
+  energy_kwh: number;
+  peak_kw: number;
+  tariff_rate_rs_per_kwh: number;
+  window_name: string;
+  whatif_cost_rs: number;
+  baseline_cost_rs: number;
+  delta_rs: number;
+}
+
+export interface TariffAtResponse {
+  time: string;
+  clock_mode: string;
+  window_name: string;
+  rate_rs_per_kwh: number;
+  fraction: number;
+  season: string;
+  version: string;
+}
+
 export interface TariffResponse {
   configured: boolean;
   mode: string;

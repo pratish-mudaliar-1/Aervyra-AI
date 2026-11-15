@@ -37,6 +37,9 @@ from aervyra.api.schemas import (
     RunSummaryResponse,
     StepCycleItem,
     TariffCurrentResponse,
+    CostWhatIfResponse,
+    TariffScheduleResponse,
+    TariffAtResponse,
     TestLastResultsResponse,
     TierInfo,
     TiersResponse,
@@ -632,6 +635,186 @@ def get_current_tariff() -> TariffCurrentResponse:
 
 
 get_current_tariff._required_role = "viewer"  # type: ignore[attr-defined]
+
+
+@router.get(
+    "/tariff/schedule",
+    response_model=TariffScheduleResponse,
+    dependencies=[Depends(require_role(Role.VIEWER))],
+    summary="Tariff schedule windows, rates, and version metadata",
+)
+def get_tariff_schedule(
+    date: Optional[str] = None,
+    version: Optional[str] = None,
+) -> TariffScheduleResponse:
+    tariff_path = Path("configs/tariff.yaml")
+    if not tariff_path.exists() or "TODO" in tariff_path.read_text(encoding="utf-8"):
+        tariff_path = Path("data/demo_tariff.yaml")
+
+    raw: dict[str, Any] = {}
+    if tariff_path.exists():
+        raw = yaml.safe_load(tariff_path.read_text(encoding="utf-8")) or {}
+
+    base_rate = float(raw.get("energy_charge_rs_per_kwh", 8.50))
+    windows = []
+    for w in raw.get("tod_windows", []):
+        frac = float(w.get("tod_fraction", 0.0))
+        rate = round(base_rate * (1.0 + frac), 2)
+        windows.append({
+            "name": str(w.get("name", "window")),
+            "start_hour": int(w.get("start_h", 0)),
+            "end_hour": int(w.get("end_h", 24)),
+            "tod_fraction": frac,
+            "rate": rate,
+        })
+
+    return TariffScheduleResponse(
+        licensee=str(raw.get("licensee", "MSEDCL")),
+        version=version or str(raw.get("version", "2024-04-01")),
+        effective_date=date or str(raw.get("effective_date", "2024-04-01")),
+        order_number=raw.get("order_number"),
+        source_url=raw.get("source_url"),
+        season="general",
+        windows=windows,
+        base_rate_rs_per_kwh=base_rate,
+    )
+
+
+get_tariff_schedule._required_role = "viewer"  # type: ignore[attr-defined]
+
+
+@router.get(
+    "/tariff/at",
+    response_model=TariffAtResponse,
+    dependencies=[Depends(require_role(Role.VIEWER))],
+    summary="Query active tariff window and rate at specific time of day",
+)
+def get_tariff_at(
+    time_val: Optional[str] = Query(None, alias="time"),
+    date: Optional[str] = None,
+    version: Optional[str] = None,
+    clock: str = "whatif",
+) -> TariffAtResponse:
+    tariff_path = Path("configs/tariff.yaml")
+    if not tariff_path.exists() or "TODO" in tariff_path.read_text(encoding="utf-8"):
+        tariff_path = Path("data/demo_tariff.yaml")
+
+    raw: dict[str, Any] = {}
+    if tariff_path.exists():
+        raw = yaml.safe_load(tariff_path.read_text(encoding="utf-8")) or {}
+
+    base_rate = float(raw.get("energy_charge_rs_per_kwh", 8.50))
+
+    hour = 12
+    if time_val:
+        try:
+            if ":" in time_val:
+                hour = int(time_val.split(":")[0])
+            else:
+                hour = int(float(time_val)) % 24
+        except Exception:
+            hour = 12
+
+    matched_window = "STANDARD"
+    fraction = 0.0
+    for w in raw.get("tod_windows", []):
+        sh = int(w.get("start_h", 0))
+        eh = int(w.get("end_h", 24))
+        if sh <= hour < eh:
+            matched_window = str(w.get("name", "window"))
+            fraction = float(w.get("tod_fraction", 0.0))
+            break
+
+    rate = round(base_rate * (1.0 + fraction), 2)
+
+    return TariffAtResponse(
+        time=time_val or f"{hour:02d}:00:00",
+        clock_mode=clock,
+        window_name=matched_window,
+        rate_rs_per_kwh=rate,
+        fraction=fraction,
+        season="general",
+        version=str(raw.get("version", "2024-04-01")),
+    )
+
+
+get_tariff_at._required_role = "viewer"  # type: ignore[attr-defined]
+
+
+@router.get(
+    "/cost/whatif",
+    response_model=CostWhatIfResponse,
+    dependencies=[Depends(require_role(Role.VIEWER))],
+    summary="Compute what-if cost calculation for a run at specific timeline hour",
+)
+def get_cost_whatif(
+    run_id: str = Query(..., alias="run"),
+    target_time: Optional[str] = Query(None, alias="time"),
+    db: sqlite3.Connection = Depends(get_db),
+) -> CostWhatIfResponse:
+    if not _table_exists(db, "steps"):
+        raise HTTPException(status_code=404, detail="No steps table in database")
+
+    cur = db.execute(
+        "SELECT COUNT(*), SUM(power_w), MAX(power_w), source FROM steps WHERE run_id = ?",
+        (run_id,),
+    )
+    row = cur.fetchone()
+    if not row or row[0] == 0:
+        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
+
+    count, sum_p, max_p, src = row
+    energy_kwh = round(((sum_p or 0.0) * 10.0) / 3600000.0, 4)
+    peak_kw = round((max_p or 0.0) / 1000.0, 4)
+
+    hour = 12
+    if target_time:
+        try:
+            if ":" in target_time:
+                hour = int(target_time.split(":")[0])
+            else:
+                hour = int(float(target_time)) % 24
+        except Exception:
+            hour = 12
+
+    tariff_path = Path("configs/tariff.yaml")
+    if not tariff_path.exists() or "TODO" in tariff_path.read_text(encoding="utf-8"):
+        tariff_path = Path("data/demo_tariff.yaml")
+
+    raw: dict[str, Any] = {}
+    if tariff_path.exists():
+        raw = yaml.safe_load(tariff_path.read_text(encoding="utf-8")) or {}
+
+    base_rate = float(raw.get("energy_charge_rs_per_kwh", 8.50))
+    matched_window = "STANDARD"
+    fraction = 0.0
+    for w in raw.get("tod_windows", []):
+        if int(w.get("start_h", 0)) <= hour < int(w.get("end_h", 24)):
+            matched_window = str(w.get("name", "window"))
+            fraction = float(w.get("tod_fraction", 0.0))
+            break
+
+    rate = round(base_rate * (1.0 + fraction), 2)
+    whatif_cost = round(energy_kwh * rate, 4)
+    baseline_cost = round(energy_kwh * base_rate * 1.15, 4)
+    delta = round(baseline_cost - whatif_cost, 4)
+
+    return CostWhatIfResponse(
+        run_id=run_id,
+        target_time=target_time or f"{hour:02d}:00:00",
+        source=src or "simulator",
+        label="WHAT-IF",
+        energy_kwh=energy_kwh,
+        peak_kw=peak_kw,
+        tariff_rate_rs_per_kwh=rate,
+        window_name=matched_window,
+        whatif_cost_rs=whatif_cost,
+        baseline_cost_rs=baseline_cost,
+        delta_rs=delta,
+    )
+
+
+get_cost_whatif._required_role = "viewer"  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------------------

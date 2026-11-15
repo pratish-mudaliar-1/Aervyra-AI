@@ -138,6 +138,7 @@ export const CostView: React.FC = () => {
       {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
       <TariffClockSlider
         tariff={tariff}
+        runId={runId}
         currentPowerW={cycles.length > 0 ? (cycles[cycles.length - 1].power_w || 0) : 0}
       />
 

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { CycleItem, DecisionResponse, RunRecord } from "../api/types";
+import { CycleItem, DecisionResponse, RunRecord, TariffResponse } from "../api/types";
 import { SourceBadge } from "../components/SourceBadge";
 import { NoData } from "../components/ErrorPanel";
+import { TariffClockSlider } from "../components/TariffClockSlider";
 import { useRun } from "../context/RunContext";
 import { formatIST } from "../utils/format";
 import { MetricChart, DataPoint } from "../components/MetricChart";
@@ -13,10 +14,12 @@ export const DecisionView: React.FC = () => {
   const [cycles, setCycles] = useState<CycleItem[]>([]);
   const [selectedTs, setSelectedTs] = useState<string>("");
   const [decision, setDecision] = useState<DecisionResponse | null>(null);
+  const [tariff, setTariff] = useState<TariffResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    api.getTariff().then(setTariff).catch(() => null);
     api.getRuns().then((list) => {
       setRuns(list);
       if (!runId && list.length > 0) {
@@ -155,6 +158,13 @@ export const DecisionView: React.FC = () => {
           <SourceBadge source={source} />
         </div>
       </div>
+
+      {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
+      <TariffClockSlider
+        tariff={tariff}
+        runId={runId}
+        currentPowerW={(decision?.u_opt ?? 0.5) * 30.0}
+      />
 
       {/* Decision Summary KPIs */}
       <div className="metrics-row">

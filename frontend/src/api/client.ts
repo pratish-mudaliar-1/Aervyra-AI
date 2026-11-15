@@ -7,6 +7,7 @@
 
 import {
   AuditLogResponse,
+  CostWhatIfResponse,
   DecisionResponse,
   HealthResponse,
   HeatmapData,
@@ -207,6 +208,15 @@ class ApiClient {
 
   async getTariff(): Promise<TariffResponse> {
     return this.request<TariffResponse>("/tariff/current");
+  }
+
+  async getTariffAt(time: string): Promise<any> {
+    return this.request(`/tariff/at?time=${encodeURIComponent(time)}`);
+  }
+
+  async getCostWhatif(runId: string, time?: string): Promise<CostWhatIfResponse> {
+    const timeParam = time ? `&time=${encodeURIComponent(time)}` : "";
+    return this.request<CostWhatIfResponse>(`/cost/whatif?run=${encodeURIComponent(runId)}${timeParam}`);
   }
 
   async getMv(runId: string): Promise<MvResponse> {

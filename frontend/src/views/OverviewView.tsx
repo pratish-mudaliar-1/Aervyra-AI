@@ -156,6 +156,7 @@ export const OverviewView: React.FC = () => {
       {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
       <TariffClockSlider
         tariff={tariff}
+        runId={runId}
         currentPowerW={latestCycle?.power_w !== undefined ? Number(latestCycle.power_w) : 0}
       />
 

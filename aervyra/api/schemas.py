@@ -231,6 +231,41 @@ class TariffCurrentResponse(BaseModel):
     message: Optional[str] = None
 
 
+class CostWhatIfResponse(BaseModel):
+    run_id: str
+    target_time: str
+    source: str
+    label: str = "WHAT-IF"
+    energy_kwh: float
+    peak_kw: float
+    tariff_rate_rs_per_kwh: float
+    window_name: str
+    whatif_cost_rs: float
+    baseline_cost_rs: float
+    delta_rs: float
+
+
+class TariffScheduleResponse(BaseModel):
+    licensee: str
+    version: str
+    effective_date: str
+    order_number: Optional[str] = None
+    source_url: Optional[str] = None
+    season: str = "general"
+    windows: list[dict[str, Any]] = []
+    base_rate_rs_per_kwh: Optional[float] = None
+
+
+class TariffAtResponse(BaseModel):
+    time: str
+    clock_mode: str
+    window_name: str
+    rate_rs_per_kwh: float
+    fraction: float
+    season: str
+    version: str
+
+
 class MvResponse(BaseModel):
     run_id: str
     evaluated: bool

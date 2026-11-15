@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import { CycleItem, RunRecord } from "../api/types";
+import { CycleItem, RunRecord, TariffResponse } from "../api/types";
 import { MetricChart, DataPoint } from "../components/MetricChart";
 import { SourceBadge } from "../components/SourceBadge";
 import { NoData } from "../components/ErrorPanel";
+import { TariffClockSlider } from "../components/TariffClockSlider";
 import { useRun } from "../context/RunContext";
 import { formatIST } from "../utils/format";
 
@@ -14,12 +15,14 @@ export const ReplayView: React.FC = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(1);
+  const [tariff, setTariff] = useState<TariffResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Load runs on mount
   useEffect(() => {
+    api.getTariff().then(setTariff).catch(() => null);
     api.getRuns().then((list) => {
       setRuns(list);
       if (!runId && list.length > 0) {
@@ -127,6 +130,13 @@ export const ReplayView: React.FC = () => {
           <SourceBadge source={activeRun?.source || "SIMULATOR"} />
         </div>
       </div>
+
+      {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
+      <TariffClockSlider
+        tariff={tariff}
+        runId={runId}
+        currentPowerW={currentStep?.power_w || 0}
+      />
 
       {/* Scrubber Control Console */}
       <div className="instrument-section" style={{ padding: "16px", marginBottom: 16 }}>
