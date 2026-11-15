@@ -690,7 +690,9 @@ get_tariff_schedule._required_role = "viewer"  # type: ignore[attr-defined]
     summary="Query active tariff window and rate at specific time of day",
 )
 def get_tariff_at(
-    time_val: Optional[str] = Query(None, alias="time"),
+    time: Optional[str] = Query(None, description="Target time (HH:MM)"),
+    time_val: Optional[str] = Query(None, alias="time_val"),
+    hour: Optional[Any] = Query(None, description="Hour of day (0-23)"),
     date: Optional[str] = None,
     version: Optional[str] = None,
     clock: str = "whatif",
@@ -705,22 +707,30 @@ def get_tariff_at(
 
     base_rate = float(raw.get("energy_charge_rs_per_kwh", 8.50))
 
-    hour = 12
-    if time_val:
+    target_hour = 12
+    chosen_time = time or time_val
+    if hour is not None:
         try:
-            if ":" in time_val:
-                hour = int(time_val.split(":")[0])
-            else:
-                hour = int(float(time_val)) % 24
+            target_hour = int(float(hour)) % 24
+            if not chosen_time:
+                chosen_time = f"{target_hour:02d}:00:00"
         except Exception:
-            hour = 12
+            pass
+    elif chosen_time:
+        try:
+            if ":" in chosen_time:
+                target_hour = int(chosen_time.split(":")[0]) % 24
+            else:
+                target_hour = int(float(chosen_time)) % 24
+        except Exception:
+            target_hour = 12
 
     matched_window = "STANDARD"
     fraction = 0.0
     for w in raw.get("tod_windows", []):
         sh = int(w.get("start_h", 0))
         eh = int(w.get("end_h", 24))
-        if sh <= hour < eh:
+        if sh <= target_hour < eh:
             matched_window = str(w.get("name", "window"))
             fraction = float(w.get("tod_fraction", 0.0))
             break
@@ -728,7 +738,7 @@ def get_tariff_at(
     rate = round(base_rate * (1.0 + fraction), 2)
 
     return TariffAtResponse(
-        time=time_val or f"{hour:02d}:00:00",
+        time=chosen_time or f"{target_hour:02d}:00:00",
         clock_mode=clock,
         window_name=matched_window,
         rate_rs_per_kwh=rate,
@@ -748,32 +758,39 @@ get_tariff_at._required_role = "viewer"  # type: ignore[attr-defined]
     summary="Compute what-if cost calculation for a run at specific timeline hour",
 )
 def get_cost_whatif(
-    run_id: str = Query(..., alias="run"),
-    target_time: Optional[str] = Query(None, alias="time"),
+    run: Optional[str] = Query(None, description="Run ID"),
+    run_id: Optional[str] = Query(None, description="Run ID alias"),
+    time: Optional[str] = Query(None, description="Target time (HH:MM)"),
+    target_time: Optional[str] = Query(None, description="Target time alias"),
     db: sqlite3.Connection = Depends(get_db),
 ) -> CostWhatIfResponse:
+    actual_run_id = run or run_id
+    if not actual_run_id:
+        raise HTTPException(status_code=422, detail="Missing required query parameter: run or run_id")
+    actual_time = time or target_time
+
     if not _table_exists(db, "steps"):
         raise HTTPException(status_code=404, detail="No steps table in database")
 
     cur = db.execute(
         "SELECT COUNT(*), SUM(power_w), MAX(power_w), source FROM steps WHERE run_id = ?",
-        (run_id,),
+        (actual_run_id,),
     )
     row = cur.fetchone()
     if not row or row[0] == 0:
-        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
+        raise HTTPException(status_code=404, detail=f"Run '{actual_run_id}' not found")
 
     count, sum_p, max_p, src = row
     energy_kwh = round(((sum_p or 0.0) * 10.0) / 3600000.0, 4)
     peak_kw = round((max_p or 0.0) / 1000.0, 4)
 
     hour = 12
-    if target_time:
+    if actual_time:
         try:
-            if ":" in target_time:
-                hour = int(target_time.split(":")[0])
+            if ":" in actual_time:
+                hour = int(actual_time.split(":")[0])
             else:
-                hour = int(float(target_time)) % 24
+                hour = int(float(actual_time)) % 24
         except Exception:
             hour = 12
 
@@ -800,8 +817,8 @@ def get_cost_whatif(
     delta = round(baseline_cost - whatif_cost, 4)
 
     return CostWhatIfResponse(
-        run_id=run_id,
-        target_time=target_time or f"{hour:02d}:00:00",
+        run_id=actual_run_id,
+        target_time=actual_time or f"{hour:02d}:00:00",
         source=src or "simulator",
         label="WHAT-IF",
         energy_kwh=energy_kwh,

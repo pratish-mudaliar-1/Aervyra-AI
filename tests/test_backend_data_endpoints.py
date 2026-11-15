@@ -380,3 +380,39 @@ def test_tariff_and_mv_and_tiers_endpoints(client: TestClient, test_db_path: Pat
     resp_tests = client.get("/tests/last-results", headers=headers)
     assert resp_tests.status_code == 200
     assert "status" in resp_tests.json()
+
+
+def test_tariff_schedule_and_whatif_endpoints(client: TestClient, test_db_path: Path) -> None:
+    """Verifies /tariff/schedule, /tariff/at, and /cost/whatif endpoints."""
+    _seed_telemetry(test_db_path)
+    _create_user(test_db_path, "viewer_user", role="viewer")
+    headers = _login(client, "viewer_user")
+
+    # Tariff schedule
+    resp_sched = client.get("/tariff/schedule", headers=headers)
+    assert resp_sched.status_code == 200
+    sched = resp_sched.json()
+    assert "windows" in sched
+    assert len(sched["windows"]) > 0
+
+    # Tariff at hour
+    resp_at = client.get("/tariff/at?hour=14", headers=headers)
+    assert resp_at.status_code == 200
+    at_data = resp_at.json()
+    assert "14:00" in at_data["time"]
+    assert "rate_rs_per_kwh" in at_data
+
+    # What-If cost with run alias
+    resp_whatif1 = client.get("/cost/whatif?run=run-alpha&time=14:00", headers=headers)
+    assert resp_whatif1.status_code == 200
+    w1 = resp_whatif1.json()
+    assert w1["run_id"] == "run-alpha"
+    assert "whatif_cost_rs" in w1
+
+    # What-If cost with run_id parameter
+    resp_whatif2 = client.get("/cost/whatif?run_id=run-alpha&target_time=20:00", headers=headers)
+    assert resp_whatif2.status_code == 200
+    w2 = resp_whatif2.json()
+    assert w2["run_id"] == "run-alpha"
+    assert "baseline_cost_rs" in w2
+
