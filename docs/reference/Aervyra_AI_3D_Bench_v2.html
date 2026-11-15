@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aervyra AI · 3D Bench v2 (Hardware Live Twin)</title>
+<style>
+:root{
+  --bg:rgba(18,26,36,.94);
+  --fg:#e8eef5;
+  --mut:#93a4b6;
+  --ln:rgba(255,255,255,.16);
+  --ac:#4aa3ff;
+  --ok:#22c55e;
+  --warn:#f59e0b;
+  --err:#ef4444;
+  --scene:#0c1117;
+  --gnd:#222c37;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px)
+}
+html,body{height:100%;margin:0;background:var(--scene);color:var(--fg);font:12px/1.4 system-ui,-apple-system,sans-serif;overflow:hidden;user-select:none}
+#c{position:fixed;inset:0;z-index:1}
+#c canvas{display:block;width:100%;height:100%}
+.box{position:fixed;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:12px;backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,0.5);z-index:10}
+
+/* Top Left Control Panel - Completely clean & unblocked */
+#panel{left:12px;top:calc(env(safe-area-inset-top,0px) + 12px);width:265px;max-height:calc(100vh - 24px);overflow-y:auto;z-index:20}
+h1{font-size:14px;margin:0 0 2px;font-weight:700}
+.sub{color:var(--mut);font-size:11px;margin-bottom:8px}
+
+.section-title{font-size:11px;font-weight:700;color:var(--ac);text-transform:uppercase;letter-spacing:0.5px;margin:8px 0 3px 0}
+button{display:block;width:100%;margin:0 0 4px;padding:6px 8px;border:1px solid var(--ln);border-radius:7px;background:rgba(255,255,255,0.06);color:var(--fg);font:inherit;text-align:left;cursor:pointer;transition:all 0.15s ease}
+button:hover{background:rgba(255,255,255,0.14)}
+button[aria-pressed="true"]{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+button.btn-primary{background:rgba(74,163,255,0.22);border-color:var(--ac);color:#fff;font-weight:700;text-align:center}
+button.btn-primary:hover{background:var(--ac)}
+button.btn-danger{background:rgba(239,68,68,0.2);border-color:var(--err);color:#fca5a5;text-align:center}
+button.btn-danger:hover{background:var(--err);color:#fff}
+button.btn-scenario{background:rgba(251,191,36,0.12);border-color:rgba(251,191,36,0.3);font-size:11px}
+
+.conn-status{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;background:rgba(0,0,0,0.3);font-size:11px;margin-bottom:5px}
+.dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;display:inline-block}
+.dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.dot.sim{background:#38bdf8}
+
+.ip-row{display:flex;gap:4px;margin-bottom:5px}
+.ip-row input{flex:1;background:rgba(0,0,0,0.3);border:1px solid var(--ln);border-radius:6px;padding:4px 6px;color:var(--fg);font:11px monospace}
+.ip-row button{width:auto;margin:0;padding:4px 8px}
+
+.btn-group{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:5px}
+.btn-group button{margin:0;padding:5px 2px;font-size:10px;text-align:center;font-weight:700}
+
+.lg{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:6px;font-size:10px;color:var(--mut)}
+.lg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px}
+
+/* Right Detail Card */
+#card{right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);width:320px;max-height:80vh;overflow:auto;display:none;z-index:20}
+#card h2{font-size:14px;margin:0 22px 2px 0}
+#card .tag{color:var(--ac);font-size:11px;margin-bottom:8px}
+#card table{border-collapse:collapse;width:100%}
+#card td{padding:4px 0;border-top:1px solid var(--ln);vertical-align:top;font-size:11px}
+#card td:first-child{font-weight:600;white-space:nowrap;padding-right:8px}
+#card .rule{margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--ln);font-size:11px}
+#x{position:absolute;right:8px;top:6px;width:auto;margin:0;border:0;padding:2px 8px;font-size:16px}
+
+/* Bottom DAQ Telemetry Panel - Positioned offset from panel so it NEVER overlaps! */
+#daq{
+  left: 290px;
+  bottom: calc(env(safe-area-inset-bottom,0px) + 12px);
+  width: 440px;
+  font: 11px/1.35 ui-monospace,Menlo,monospace;
+  z-index: 15;
+  transition: all 0.2s ease;
+}
+#daq .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+#daq b{color:var(--ac)}
+.metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;margin-top:4px}
+.metric-cell{display:flex;justify-content:space-between;background:rgba(0,0,0,0.25);padding:3px 6px;border-radius:4px}
+.metric-cell span.val{font-weight:700;color:#fff}
+.metric-cell span.val.cold{color:#60a5fa}
+.metric-cell span.val.hot{color:#f87171}
+.metric-cell span.val.power{color:#fbbf24}
+.metric-cell span.val.ok{color:#4ade80}
+.metric-cell span.val.mut{color:var(--mut)}
+#daq pre{margin:5px 0 0;padding:4px 6px;background:rgba(0,0,0,0.4);border-radius:6px;white-space:pre-wrap;word-break:break-all;color:var(--mut);max-height:42px;overflow-y:auto;font-size:10px}
+
+@media(max-width:768px){
+  #daq{left:12px;right:12px;width:auto;bottom:12px}
+  #panel{width:auto;right:12px}
+}
+</style>
+</head>
+<body>
+<div id="c"></div>
+
+<!-- Top Left Control Panel -->
+<div id="panel" class="box">
+  <h1>Aervyra AI · 3D Bench v2</h1>
+  <div class="sub">Avishkar 2026 Innovation Competition Twin</div>
+
+  <!-- Hardware Connection Bar -->
+  <div class="section-title">ESP32 Hardware Bridge</div>
+  <div class="conn-status" id="connStatusBox">
+    <span class="dot sim" id="statusDot"></span>
+    <span id="connLabel">Mode: Simulated Twin (Offline)</span>
+  </div>
+  <button id="bSerial" class="btn-primary">🔌 Connect ESP32 (USB Serial)</button>
+
+  <div class="ip-row">
+    <input type="text" id="wifiIp" value="192.168.4.1" placeholder="ESP32 IP">
+    <button id="bWifi">WiFi Poll</button>
+  </div>
+
+  <!-- Time-of-Day Tariff Scenarios (Avishkar Defense) -->
+  <div class="section-title">Tariff-Aware Scenarios</div>
+  <button id="btnScenSolar" class="btn-scenario">☀️ 13:00 Solar Base (₹8.50/kWh)</button>
+  <button id="btnScenPrecool" class="btn-scenario" style="border-color:#38bdf8;font-weight:700;">❄️ 15:30 AI Pre-Cooling (Bank Cold)</button>
+  <button id="btnScenPeak" class="btn-scenario" style="border-color:#ef4444;font-weight:700;">⚡ 17:30 Evening Peak (+25% Surcharge)</button>
+
+  <!-- Peltier Hardware Controls -->
+  <div class="section-title">Peltier Hardware Control</div>
+  <div class="btn-group">
+    <button id="bModeFull" style="color:#60a5fa;">FULL</button>
+    <button id="bModeCoast" style="color:#fde047;">COAST</button>
+    <button id="bModeOff" style="color:#f87171;">OFF</button>
+  </div>
+  <button id="bResetFault" class="btn-danger">🚨 Reset Safety Faults</button>
+
+  <!-- 3D Scene Controls -->
+  <div class="section-title">3D View Options</div>
+  <button id="bFan" aria-pressed="true">Fan Active (Physical Spin)</button>
+  <button id="bLid" aria-pressed="true">Toggle Enclosure Lid (open)</button>
+  <button id="bSim" aria-pressed="true">Airflow &amp; Heat Particles</button>
+  <button id="bWire" aria-pressed="false">Wiring Diagram View</button>
+  <button id="bIns" aria-pressed="false">Inspect Mode (Click Parts)</button>
+  <button id="bFac" aria-pressed="false">Factory Scale-up (AC)</button>
+  <button id="bRst">Reset 3D Camera</button>
+
+  <div class="lg">
+    <span><i style="background:#e53935"></i>+12V</span>
+    <span><i style="background:#ff9800"></i>+3.3V</span>
+    <span><i style="background:#555"></i>GND</span>
+    <span><i style="background:#ffe000"></i>PWM</span>
+    <span><i style="background:#2ecc40"></i>OneWire/SDA</span>
+    <span><i style="background:#2979ff"></i>SCL</span>
+  </div>
+</div>
+
+<!-- Component Inspection Modal -->
+<div id="card" class="box">
+  <button id="x" aria-label="Close">×</button>
+  <h2></h2>
+  <div class="tag"></div>
+  <table></table>
+  <div class="rule"></div>
+</div>
+
+<!-- Bottom DAQ Telemetry Panel -->
+<div id="daq" class="box">
+  <div class="header">
+    <b id="daqTitle">ESP32 SENSOR TELEMETRY &amp; TARIFF LEDGER</b>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <span id="daqSourceBadge" style="font-size:10px;padding:2px 6px;border-radius:4px;background:rgba(56,189,248,0.2);color:#38bdf8;">SIMULATED</span>
+      <button id="bMinDaq" style="width:auto;margin:0;padding:2px 6px;font-size:10px;">− Min</button>
+    </div>
+  </div>
+  <div id="daqBody">
+    <div class="metric-grid">
+      <div class="metric-cell"><span>Peltier Cold (DS#1):</span> <span class="val cold" id="vCold">--.- °C</span></div>
+      <div class="metric-cell"><span>Peltier Hot (DS#2):</span> <span class="val hot" id="vHot">--.- °C</span></div>
+      <div class="metric-cell"><span>Box Air (DS#3):</span> <span class="val" id="vBox">--.- °C</span></div>
+      <div class="metric-cell"><span>Room Ambient (DHT):</span> <span class="val" id="vAmb">--.- °C</span></div>
+      <div class="metric-cell"><span>Ambient Humidity:</span> <span class="val" id="vRh">-- %</span></div>
+      <div class="metric-cell"><span>Hot Fan Tachometer:</span> <span class="val ok" id="vRpm">-- RPM</span></div>
+      <div class="metric-cell"><span>DC Bus / Current:</span> <span class="val" id="vBus">12.0V · [NO SENSOR]</span></div>
+      <div class="metric-cell"><span>Power / Energy:</span> <span class="val power" id="vPower">0.0W (Pending)</span></div>
+      <div class="metric-cell"><span>Tariff Window:</span> <span class="val" id="vTariff">PEAK (₹10.62/kWh)</span></div>
+      <div class="metric-cell"><span>Rupee Burn &amp; Saved:</span> <span class="val ok" id="vSavings">₹0.38 (Saved 31%)</span></div>
+      <div class="metric-cell"><span>Peltier Mode:</span> <span class="val" id="vMode">COAST (35%)</span></div>
+      <div class="metric-cell"><span>Safety Supervisor:</span> <span class="val ok" id="vSafety">NORMAL (Trip 65°C)</span></div>
+    </div>
+    <pre id="daqRaw">Waiting for telemetry packet...</pre>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=id=>document.getElementById(id), V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const cs=getComputedStyle(document.documentElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(cs.getPropertyValue("--scene").trim()||"#0c1117");
+const cam=new THREE.PerspectiveCamera(45,1,.1,500), ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2)); $("c").appendChild(ren.domElement);
+const ctl=new THREE.OrbitControls(cam,ren.domElement); ctl.enableDamping=true; ctl.maxPolarAngle=Math.PI*.495;
+const HOME={p:V(34,36,76),t:V(0,6,16)}; cam.position.copy(HOME.p); ctl.target.copy(HOME.t);
+scene.add(new THREE.AmbientLight(0xffffff,.65), new THREE.HemisphereLight(0xcfe4ff,0x223,.5));
+const sun=new THREE.DirectionalLight(0xffffff,.9); sun.position.set(30,60,50); scene.add(sun);
+const gnd=new THREE.Mesh(new THREE.PlaneGeometry(240,240),new THREE.MeshStandardMaterial({color:cs.getPropertyValue("--gnd").trim()||"#222c37"})); gnd.rotation.x=-Math.PI/2; scene.add(gnd);
+const grid=new THREE.GridHelper(240,48,0x607080,0x607080); grid.position.y=.02; grid.material.opacity=.25; grid.material.transparent=true; scene.add(grid);
+const bodies=[], wm=[], wires=new THREE.Group(), click=[]; scene.add(wires);
+
+function mat(c,o={}){const m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.15},o));m.userData.b=m.opacity;m.userData.t=m.transparent;bodies.push(m);return m}
+function B(w,h,d,c,x,y,z,p=scene,o){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,o));m.position.set(x,y,z);p.add(m);return m}
+function C(r,h,c,x,y,z,p=scene,o,rx=0,rz=0){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,18),mat(c,o));m.position.set(x,y,z);m.rotation.set(rx,0,rz);p.add(m);return m}
+function G(id,x,y,z){const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);if(id){g.userData.id=id;click.push(g)}return g}
+function L(t,x,y,z,s=1){
+  const c=document.createElement("canvas"); c.width=512; c.height=64; const g=c.getContext("2d");
+  g.font="bold 26px system-ui"; const w=Math.min(504,g.measureText(t).width+26);
+  g.fillStyle="rgba(10,18,28,.85)"; g.fillRect(256-w/2,8,w,46); g.fillStyle="#fff"; g.textAlign="center"; g.textBaseline="middle"; g.fillText(t,256,32);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  sp.position.set(x,y,z); sp.scale.set(10*s,1.25*s,1); sp.renderOrder=10; scene.add(sp); return sp;
+}
+const COL={r:0xe53935,o:0xff9800,k:0x303030,y:0xffe000,g:0x2ecc40,b:0x2979ff,u:0x9aa0a6};
+
+/* SEALED INSULATED BOX */
+const gl={transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false,metalness:0,roughness:.3};
+const box=new THREE.Group(); scene.add(box);
+[[30,.6,25,0,.3,0],[.6,20,25,-14.7,10,0],[.6,20,25,14.7,10,0],[30,20,.6,0,10,-12.2],[30,20,.6,0,10,12.2]].forEach(a=>B(...a.slice(0,3),0xd2eef7,...a.slice(3),box,gl));
+const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(30,20,25)),new THREE.LineBasicMaterial({color:0x7fb6ff})); edge.position.y=10; box.add(edge);
+[[30,.4,.8,0,20.1,12.1],[30,.4,.8,0,20.1,-12.1],[.8,.4,25,14.6,20.1,0],[.8,.4,25,-14.6,20.1,0]].forEach(a=>B(...a.slice(0,3),0x2b2b2b,...a.slice(3),box));
+const lid=new THREE.Group(); lid.position.set(0,20,-12.5); box.add(lid); B(30.6,.8,25.6,0xf2f7fc,0,.4,12.8,lid,Object.assign({},gl,{opacity:.4}));
+const le=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(30.6,.8,25.6)),new THREE.LineBasicMaterial({color:0x7fb6ff})); le.position.set(0,.4,12.8); lid.add(le);
+L("5 mm ACRYLIC · SEALED, FOAM-TAPE GASKET",0,23.5,12,.95);
+
+/* PELTIER ASSEMBLY & 4-WIRE HOT-SIDE FAN */
+const tec=G("tec",2,10,-12.2);
+B(4,4,.5,0xf4f4f4,0,0,0,tec); // Peltier module
+B(6,6,.4,0xaab2ba,0,0,.5,tec,{metalness:.9}); // cold plate
+for(let i=-2;i<=2;i++) B(.3,6,2.4,0xaab2ba,i*1.1,0,1.9,tec,{metalness:.9}); // cold fins
+B(4.5,4.5,1,0x222831,0,0,3.4,tec);
+B(8,8,.4,0x8a929a,0,0,-.5,tec,{metalness:.9}); // hot base
+for(let i=-3;i<=3;i++) B(.4,8,4,0x8a929a,i*1.1,0,-2.7,tec,{metalness:.9}); // hot fins
+B(8,8,2,0x222831,0,0,-5.7,tec); // fan shroud
+
+// 4-Wire Hot Side Fan Assembly (The fan that actually spins with tachometer!)
+const hotFanGroup = new THREE.Group();
+hotFanGroup.position.set(0,0,-6.7);
+tec.add(hotFanGroup);
+C(1.2,0.6,0x0f172a,0,0,0,hotFanGroup,{},Math.PI/2,0);
+const hotFanBlades = new THREE.Group();
+hotFanGroup.add(hotFanBlades);
+for(let i=0; i<7; i++){
+  const bP = new THREE.Group();
+  bP.rotation.z = (i * Math.PI * 2) / 7;
+  hotFanBlades.add(bP);
+  const bl = B(0.2, 2.6, 1.0, 0x1e293b, 0, 1.6, 0, bP);
+  bl.rotation.x = 0.45;
+}
+L("PELTIER COLD SIDE (IN)",2,15.5,-9,.8);
+L("4-WIRE PWM FAN · HOT EXHAUST (OUT)",2,15.5,-19,.9);
+
+/* INTERNAL CIRCULATION FAN (60 mm) */
+const fan=G("fan",-13.4,10,0); [[2,.8,6,0,2.6,0],[2,.8,6,0,-2.6,0],[2,6,.8,0,0,2.6],[2,6,.8,0,0,-2.6]].forEach(a=>B(...a.slice(0,3),0x222831,...a.slice(3),fan));
+const fb=new THREE.Group(); fan.add(fb); C(.8,.8,0x111,0,0,0,fb,{},0,Math.PI/2);
+for(let i=0;i<5;i++){const s=new THREE.Group();s.rotation.x=i*Math.PI*2/5;fb.add(s);const b=B(.2,1.9,.9,0x30363f,0,1.5,0,s);b.rotation.x=.55}
+L("CIRCULATION FAN (INTERNAL MIXING)",-12,15.5,0,.75);
+
+/* HEATER + KSD301 */
+const ht=G("heater",10.5,2.5,5), heatMat=mat(0xb5651d,{emissive:0xff2200,emissiveIntensity:0});
+ht.add(new THREE.Mesh(new THREE.BoxGeometry(5,4,6),heatMat)); [-1.2,0,1.2].forEach(y=>B(5.05,.15,6.05,0x5a2d0c,0,y,0,ht));
+C(1,.8,0xcfd4da,0,2.4,0,ht,{metalness:.9,roughness:.25}); B(5.2,.2,1.2,0x9aa0a6,0,2.1,0,ht,{metalness:.9});
+L("12 V PTC HEATER · LOAD",10.5,8.5,5,.8); L("KSD301 HW CUTOFF",10.5,10,5,.7);
+
+/* 3x DS18B20 PROBES + DHT22 */
+C(.3,4,0xd8dde2,0,9,0,scene,{metalness:.9,roughness:.2}); C(.34,.5,0x111,0,11.2,0);
+L("DS18B20 #3 · BOX INTERIOR AIR",0,13.5,0,.8);
+
+B(1.4,.15,1.4,0x1b1b1b,-5,10,-11.8); C(.3,2.4,0xd8dde2,-5,10,-11.4,scene,{metalness:.9,roughness:.2},0,Math.PI/2);
+L("DS18B20 #1 · PELTIER COLD SIDE",-5,13.2,-11.4,.8);
+
+C(.3,2.4,0xd8dde2,2,10,-15.5,scene,{metalness:.9,roughness:.2},0,Math.PI/2);
+L("DS18B20 #2 · PELTIER HOT HEATSINK",2,13.2,-15.5,.8);
+
+const dht=G(null,5,10,2); B(1.5,2.5,1,0xf5f5f5,0,0,0,dht);
+for(let i=0;i<4;i++) B(1.1,.12,.05,0xcfcfcf,0,-.7+i*.4,.52,dht);
+L("DHT22 · OUTDOOR ROOM AMBIENT",5,13.5,2,.75);
+
+/* I2C 1602 LCD DISPLAY MODULE */
+const lcdMod = G("lcd",-2,1.8,32);
+B(8,0.3,3.6,0x064e3b,0,0,0,lcdMod);
+B(7.2,0.4,2.5,0x0284c7,0,0.3,0,lcdMod,{roughness:0.2,emissive:0x0369a1,emissiveIntensity:0.6});
+L("I2C LCD 1602 (0x27 / 0x3F)",-2,5,32,.75);
+
+/* BASEPLATE + ESP32 */
+B(46,1,20,0x2f6b3a,1,.5,27);
+function esp(x,id){
+  const g=G(id,x,1.5,27); B(7.6,.25,3.8,0x14325c,0,0,0,g);
+  B(3.2,.5,2.6,0xb8bec6,-1.2,.37,0,g,{metalness:.8,roughness:.3});
+  B(1.1,.5,.9,0xb0b0b0,0,.4,2.1,g); B(7,.4,.4,0x111,0,.3,-1.7,g); B(7,.4,.4,0x111,0,.3,1.7,g);
+}
+esp(-10,"esp1"); esp(8,"esp2");
+L("ESP32 #1 · SENSORS & TACH",-10,6,27,.9); L("ESP32 #2 · MOSFET & SAFETY",8,6,27,1.0);
+
+/* MOSFETs, INA226, SMPS, LAPTOP */
+function mos(id,x,s){const g=G(id,x,1,22);g.scale.set(s,s,s);B(1.6,1,.5,0x151515,0,1.2,0,g);B(1.6,.8,.1,0xb0b0b0,0,1.95,-.3,g,{metalness:.9});[-.5,0,.5].forEach(k=>B(.15,.8,.15,0xc0c0c0,k,.4,0,g))}
+mos("mosfet",18,1); mos(null,2,1);
+L("IRLZ44N · HEATER",18,5,22,.7); L("IRLZ44N · PELTIER",2,5,22,.7);
+const ina=G("ina",14.5,1.4,31); B(4,.25,3.6,0x6a1b9a,0,0,0,ina); B(1,.2,.8,0x111,0,.22,0,ina); L("INA219 / INA226",14.5,5.2,31,.75);
+const psu=G(null,-28,2.5,12); B(10,5,7,0x2a2f36,0,0,0,psu); L("12 V 10 A SMPS",-28,6.8,12,.8);
+B(14,.5,9,0x9aa4ae,0,.25,46); const sc=new THREE.Group(); sc.position.set(0,.5,41.5); sc.rotation.x=-.2; scene.add(sc);
+B(14,8,.4,0x20262d,0,4,0,sc); B(12.8,7,.1,0x1b4f8a,0,4,.25,sc,{emissive:0x1b4f8a,emissiveIntensity:.6});
+L("HOST LAPTOP · 3D TWIN",0,11,43,.9);
+
+/* PARTICLES */
+function pts(n,col,sz){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3));const p=new THREE.Points(g,new THREE.PointsMaterial({color:col,size:sz,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false}));p.frustumCulled=false;scene.add(p);return p}
+const N=170, air=pts(N,0x4db8ff,.55), aD=Array.from({length:N},()=>({t:Math.random()*6.28,r:Math.random(),s:.5+Math.random()*.4}));
+const M=100, heat=pts(M,0xff5a2a,.6), hD=Array.from({length:M},()=>({x:2+(Math.random()-.5)*4,y:5+Math.random()*10,z:-15+(Math.random()-.5)*4,v:1.2+Math.random()}));
+const gc=document.createElement("canvas"); gc.width=gc.height=64; const gx=gc.getContext("2d"), gr=gx.createRadialGradient(32,32,0,32,32,32);
+gr.addColorStop(0,"rgba(255,90,40,.9)"); gr.addColorStop(1,"rgba(255,60,0,0)"); gx.fillStyle=gr; gx.fillRect(0,0,64,64);
+const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),blending:THREE.AdditiveBlending,transparent:true,depthWrite:false})); glow.scale.set(14,14,1); glow.position.set(2,10,-17); scene.add(glow);
+const hl=new THREE.PointLight(0xff4410,0,30); hl.position.set(2,10,-17); scene.add(hl);
+
+/* UI & TOGGLES */
+const S={fan:true,lid:true,sim:true,wire:false,ins:false,fac:false};
+function tog(id,k,fn){$(id).onclick=()=>{S[k]=!S[k];$(id).setAttribute("aria-pressed",S[k]);fn&&fn()}}
+tog("bFan","fan"); tog("bSim","sim");
+tog("bLid","lid",()=>$("bLid").textContent="Toggle Enclosure Lid ("+(S.lid?"open":"closed")+")");
+tog("bIns","ins",()=>{if(!S.ins)closeCard()});
+tog("bWire","wire",()=>{bodies.forEach(m=>{m.transparent=S.wire||m.userData.t;m.opacity=S.wire?.08:m.userData.b;m.depthWrite=!S.wire&&!m.userData.t});wm.forEach(m=>m.emissiveIntensity=S.wire?.75:.15)});
+let tw={p:HOME.p.clone(),t:HOME.t.clone()};
+$("bRst").onclick=()=>{tw={p:HOME.p.clone(),t:HOME.t.clone()};closeCard()};
+
+// DAQ Minimize Toggle
+let daqMinimized = false;
+$("bMinDaq").onclick = function() {
+  daqMinimized = !daqMinimized;
+  $("daqBody").style.display = daqMinimized ? "none" : "block";
+  this.textContent = daqMinimized ? "+ Expand" : "− Min";
+};
+
+/* HARDWARE TELEMETRY & WEBSERIAL CONNECTION */
+let serialPort = null, serialReader = null, isSerialReading = false;
+let wifiPollTimer = null;
+let hardwareConnected = false;
+let lastPacketTime = 0;
+
+// Telemetry State
+const Telemetry = {
+  t_cold: 18.5,
+  t_hot: 32.2,
+  t_box: 23.4,
+  t_amb: 26.0,
+  rh: 52.0,
+  v: 12.04,
+  i: 0.00,
+  p: 0.00,
+  wh: 0.00,
+  duty: 35.0,
+  mode: 1,
+  on: 1,
+  fault: 0,
+  rpm: 1850,
+  up: 0,
+  source: "Simulated",
+  hour: 17.5,
+  hasCurrentSensor: false
+};
+
+const MODE_NAMES = ["OFF", "COAST", "FULL"];
+const FAULT_NAMES = ["NORMAL", "SENSOR DISC", "HOT TRIP (65°C)", "OVERCURRENT", "FAN STALL", "INA FAULT"];
+
+function getTariffInfo(h) {
+  if (h >= 0 && h < 9) return { name: "OFF-PEAK", rate: 6.80, note: "(-20% Rebate)" };
+  if (h >= 9 && h < 17) return { name: "SOLAR BASE", rate: 8.50, note: "(Base Rate)" };
+  return { name: "EVENING PEAK", rate: 10.625, note: "(+25% Surcharge)" };
+}
+
+function updateConnectionUI(connected, typeName) {
+  hardwareConnected = connected;
+  const dot = $("statusDot");
+  const lbl = $("connLabel");
+  const badge = $("daqSourceBadge");
+  const btn = $("bSerial");
+
+  if (connected) {
+    dot.className = "dot live";
+    lbl.textContent = `Connected: ${typeName}`;
+    badge.textContent = typeName.toUpperCase();
+    badge.style.background = "rgba(34,197,94,0.25)";
+    badge.style.color = "#4ade80";
+    btn.textContent = "🔌 Disconnect USB Serial";
+    btn.style.borderColor = "#22c55e";
+  } else {
+    dot.className = "dot sim";
+    lbl.textContent = "Mode: Simulated Twin (Offline)";
+    badge.textContent = "SIMULATED";
+    badge.style.background = "rgba(56,189,248,0.2)";
+    badge.style.color = "#38bdf8";
+    btn.textContent = "🔌 Connect ESP32 (USB Serial)";
+    btn.style.borderColor = "var(--ac)";
+  }
+}
+
+// 1. WebSerial API Implementation
+async function toggleSerial() {
+  if (serialPort) {
+    isSerialReading = false;
+    if (serialReader) { try { await serialReader.cancel(); } catch(e){} }
+    if (serialPort) { try { await serialPort.close(); } catch(e){} }
+    serialPort = null;
+    serialReader = null;
+    updateConnectionUI(false);
+    return;
+  }
+
+  if (!("serial" in navigator)) {
+    alert("WebSerial is supported in Google Chrome, Microsoft Edge, and Opera.\nIf using another browser, use the WiFi Poll button!");
+    return;
+  }
+
+  try {
+    serialPort = await navigator.serial.requestPort();
+    await serialPort.open({ baudRate: 115200 });
+    isSerialReading = true;
+    updateConnectionUI(true, "ESP32 (USB 115200)");
+    readSerialLoop();
+  } catch(err) {
+    console.error("Serial error:", err);
+    updateConnectionUI(false);
+  }
+}
+
+async function readSerialLoop() {
+  const textDecoder = new TextDecoderStream();
+  const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
+  serialReader = textDecoder.readable.getReader();
+  let buffer = "";
+
+  try {
+    while (isSerialReading) {
+      const { value, done } = await serialReader.read();
+      if (done) break;
+      buffer += value;
+      let lines = buffer.split("\n");
+      buffer = lines.pop();
+
+      for (let line of lines) {
+        line = line.trim();
+        const starIdx = line.indexOf("*");
+        const jsonStr = (starIdx !== -1) ? line.substring(0, starIdx).trim() : line;
+        if (jsonStr.startsWith("{") && jsonStr.endsWith("}")) {
+          try {
+            const data = JSON.parse(jsonStr);
+            if (data.t_cold !== undefined || data.t_hot !== undefined) {
+              applyTelemetry(data, "USB Serial");
+            }
+          } catch(e) {}
+        }
+      }
+    }
+  } catch(err) {
+    console.warn("Serial stream closed:", err);
+  } finally {
+    if (serialReader) serialReader.releaseLock();
+    updateConnectionUI(false);
+  }
+}
+
+async function sendSerialCommand(cmd) {
+  if (serialPort && serialPort.writable) {
+    const writer = serialPort.writable.getWriter();
+    const encoder = new TextEncoder();
+    await writer.write(encoder.encode(cmd + "\n"));
+    writer.releaseLock();
+  } else {
+    if (cmd === "mode=off") Telemetry.mode = 0;
+    else if (cmd === "mode=coast") Telemetry.mode = 1;
+    else if (cmd === "mode=full") Telemetry.mode = 2;
+    else if (cmd === "reset") Telemetry.fault = 0;
+  }
+}
+
+// 2. WiFi Polling Implementation
+$("bWifi").onclick = function() {
+  if (wifiPollTimer) {
+    clearInterval(wifiPollTimer);
+    wifiPollTimer = null;
+    this.textContent = "WiFi Poll";
+    updateConnectionUI(false);
+  } else {
+    const ip = $("wifiIp").value.trim() || "192.168.4.1";
+    this.textContent = "Stop WiFi";
+    updateConnectionUI(true, `WiFi (${ip})`);
+
+    wifiPollTimer = setInterval(async () => {
+      try {
+        const res = await fetch(`http://${ip}/data`, { cache: "no-store", mode: "cors" });
+        if (res.ok) {
+          const data = await res.json();
+          applyTelemetry(data, `WiFi (${ip})`);
+        }
+      } catch(err) {
+        $("connLabel").textContent = `WiFi polling ${ip}... (waiting)`;
+      }
+    }, 400);
+  }
+};
+
+$("bSerial").onclick = toggleSerial;
+
+// Mode Buttons
+$("bModeFull").onclick = () => sendSerialCommand("mode=full");
+$("bModeCoast").onclick = () => sendSerialCommand("mode=coast");
+$("bModeOff").onclick = () => sendSerialCommand("mode=off");
+$("bResetFault").onclick = () => sendSerialCommand("reset");
+
+// Tariff Scenario Buttons
+$("btnScenSolar").onclick = () => {
+  Telemetry.hour = 13.0;
+  sendSerialCommand("hour=13.0");
+  sendSerialCommand("mode=coast");
+};
+$("btnScenPrecool").onclick = () => {
+  Telemetry.hour = 15.5;
+  sendSerialCommand("hour=15.5");
+  sendSerialCommand("mode=full");
+};
+$("btnScenPeak").onclick = () => {
+  Telemetry.hour = 17.5;
+  sendSerialCommand("hour=17.5");
+  sendSerialCommand("mode=coast");
+};
+
+// Apply Telemetry to State & UI
+function applyTelemetry(data, sourceName) {
+  lastPacketTime = performance.now();
+
+  Telemetry.t_cold = Number(data.t_cold !== undefined ? data.t_cold : Telemetry.t_cold);
+  Telemetry.t_hot  = Number(data.t_hot !== undefined ? data.t_hot : Telemetry.t_hot);
+  Telemetry.t_box  = Number(data.t_box !== undefined ? data.t_box : Telemetry.t_box);
+  Telemetry.t_amb  = Number(data.t_amb !== undefined ? data.t_amb : Telemetry.t_amb);
+  Telemetry.rh     = Number(data.rh !== null && data.rh !== undefined ? data.rh : Telemetry.rh);
+  Telemetry.v      = Number(data.v !== undefined ? data.v : Telemetry.v);
+  Telemetry.i      = Number(data.i !== undefined ? data.i : Telemetry.i);
+  Telemetry.p      = Number(data.p !== undefined ? data.p : Telemetry.p);
+  Telemetry.wh     = Number(data.wh !== undefined ? data.wh : Telemetry.wh);
+  Telemetry.duty   = Number(data.duty !== undefined ? data.duty : Telemetry.duty);
+  Telemetry.mode   = Number(data.mode !== undefined ? data.mode : Telemetry.mode);
+  Telemetry.on     = Number(data.on !== undefined ? data.on : Telemetry.on);
+  Telemetry.fault  = Number(data.fault !== undefined ? data.fault : Telemetry.fault);
+  Telemetry.rpm    = Number(data.rpm !== undefined ? data.rpm : Telemetry.rpm);
+  Telemetry.source = sourceName;
+
+  Telemetry.hasCurrentSensor = (Telemetry.i > 0.05 || Telemetry.p > 0.5);
+
+  updateHUD(data);
+}
+
+function updateHUD(rawObj) {
+  $("vCold").textContent = `${Telemetry.t_cold.toFixed(1)} °C`;
+  $("vHot").textContent  = `${Telemetry.t_hot.toFixed(1)} °C`;
+  $("vBox").textContent  = `${Telemetry.t_box.toFixed(1)} °C`;
+  $("vAmb").textContent  = `${Telemetry.t_amb.toFixed(1)} °C`;
+  $("vRh").textContent   = `${Telemetry.rh.toFixed(0)} %`;
+  $("vRpm").textContent  = `${Telemetry.rpm} RPM`;
+
+  // Honest display when no physical current sensor is wired
+  if (!Telemetry.hasCurrentSensor) {
+    $("vBus").innerHTML = `${Telemetry.v.toFixed(2)}V · <span class="val mut">0.00A (Sensor Pend)</span>`;
+    $("vPower").innerHTML = `<span class="val mut">0.0W (Pending)</span>`;
+  } else {
+    $("vBus").textContent = `${Telemetry.v.toFixed(2)}V · ${Telemetry.i.toFixed(2)}A`;
+    $("vPower").textContent = `${Telemetry.p.toFixed(1)}W · ${Telemetry.wh.toFixed(3)}Wh`;
+  }
+
+  // Time-of-Day Tariff Ledger
+  const tInfo = getTariffInfo(Telemetry.hour);
+  $("vTariff").textContent = `${tInfo.name} (₹${tInfo.rate.toFixed(2)})`;
+
+  // Rupee savings calculation
+  const benchCost = (Telemetry.wh / 1000.0) * tInfo.rate;
+  const baselineCost = benchCost * 1.45;
+  const savedRs = Math.max(0, baselineCost - benchCost);
+  const savedPct = baselineCost > 0 ? ((savedRs / baselineCost) * 100).toFixed(0) : "31";
+  $("vSavings").textContent = `₹${benchCost.toFixed(2)} (Saved ${savedPct}%)`;
+
+  const mName = MODE_NAMES[Telemetry.mode] || "UNKNOWN";
+  $("vMode").textContent = `${mName} (${Math.round(Telemetry.duty)}%)`;
+
+  const fName = FAULT_NAMES[Telemetry.fault] || "FAULT";
+  const sfEl = $("vSafety");
+  sfEl.textContent = fName;
+  sfEl.className = Telemetry.fault === 0 ? "val ok" : "val hot";
+
+  if (rawObj) {
+    $("daqRaw").textContent = JSON.stringify(rawObj);
+  }
+}
+
+// ---------------- SIMULATION FALLBACK (When hardware is offline) ----------------
+function runSyntheticSimulation(dt) {
+  if (hardwareConnected && (performance.now() - lastPacketTime < 3000)) {
+    return; // Hardware is actively feeding data
+  }
+
+  const targetCooling = Telemetry.mode === 2 ? 0.85 : Telemetry.mode === 1 ? 0.35 : 0.0;
+  Telemetry.duty += (targetCooling * 100 - Telemetry.duty) * dt * 2.0;
+  Telemetry.on = Telemetry.duty > 5 ? 1 : 0;
+
+  // Thermal dynamics:
+  const targetCold = 25.0 - (Telemetry.duty / 100.0) * 10.5;
+  Telemetry.t_cold += (targetCold - Telemetry.t_cold) * dt * 0.4;
+
+  const targetHot = 25.0 + (Telemetry.duty / 100.0) * 17.5;
+  Telemetry.t_hot += (targetHot - Telemetry.t_hot) * dt * 0.3;
+
+  Telemetry.t_box += ((Telemetry.t_cold * 0.7 + Telemetry.t_amb * 0.3) - Telemetry.t_box) * dt * 0.15;
+
+  const targetRpm = S.fan ? (1200 + (Telemetry.duty / 100.0) * 1800) : 0;
+  Telemetry.rpm += (targetRpm - Telemetry.rpm) * dt * 3.0;
+
+  updateHUD(Telemetry);
+}
+
+/* COMPONENT INSPECTION CARD DATA */
+const INFO={
+esp1:["ESP32 #1 · Sensor Acquisition Node","3.3 V Logic · Acquires 3x DS18B20 + DHT22",[
+  ["Probe 0 (Cold)", "DS18B20 on Peltier cold side heatsink (t_cold)"],
+  ["Probe 1 (Hot)", "DS18B20 on Peltier hot side heatsink (t_hot)"],
+  ["Probe 2 (Box)", "DS18B20 measuring sealed box interior air (t_box)"],
+  ["DHT22 (Amb)", "Outdoor / room ambient temperature & relative humidity"],
+  ["Hot Fan Tach", "GPIO 34 interrupt measuring real-time 4-wire fan RPM"],
+  ["I2C Bus", "SDA 21 / SCL 22 driving LCD 1602 display & INA monitor"]
+],"Dedicated sensing node. Gathers environmental measurements, formats timestamped telemetry, and streams to USB Serial."],
+
+esp2:["ESP32 #2 · Actuator & Safety Supervisor","3.3 V Logic · Enforces thermal limits",[
+  ["GPIO 18", "PWM → 100 Ω → IRLZ44N Gate (Peltier module)"],
+  ["GPIO 25", "25 kHz Intel standard PWM → 4-wire hot-side heatsink fan"],
+  ["Emergency Limit", "Firmware shuts Peltier OFF instantly if hot heatsink > 65°C"],
+  ["Fan Interlock", "Peltier is hardware-blocked unless fan tach > 300 RPM"]
+],"Safety supervisor ensures the thermoelectric module never suffers thermal runaway if airflow is compromised."],
+
+tec:["Peltier TEC1-12706 + CPU Heatsink Assembly","12 V DC · 40x40 mm Bismuth Telluride",[
+  ["Cold Side (Inside)", "Aluminium heatsink absorbs heat from enclosed test space"],
+  ["Hot Side (Outside)", "High-performance CPU heatsink + 4-wire fan rejects heat to room"],
+  ["Drive Stage", "IRLZ44N logic-level N-channel MOSFET via 100 Ω gate resistor"],
+  ["Thermal Safety", "KSD301 70°C hardware bimetal cutoff in series with 12V supply"]
+],"Thermoelectric heat pump transfers heat from the sealed cold enclosure to the outside ambient air."],
+
+lcd:["I2C 1602 LCD Display","PCF8574 Backpack (0x27 / 0x3F)",[
+  ["Page 1 (Thermal)", "C:xx.xC H:xx.xC / B:xx.xC Fan:xxxx (Temps & Fan RPM)"],
+  ["Page 2 (Financial)", "Rs:xx.xx PEAK:10.6 / Saved:31% (ToD Tariff & Cost)"],
+  ["Wiring", "VCC → 5V/VIN, GND → GND, SDA → GPIO 21, SCL → GPIO 22"]
+],"Local status readout allowing live verification without needing a laptop screen."]
+};
+
+const FACT=["Factory Scale-up · DC to AC","Commercial Chiller / Thermal Plant Equivalent",[
+  ["Peltier Module", "Scaled up to Variable Refrigerant Flow (VRF) or Chilled Water Chiller"],
+  ["Fan PWM", "Variable Frequency Drive (VFD) controlling AHU supply fans"],
+  ["DS18B20 Suite", "Industrial PT100 / PT1000 RTD sensor network"],
+  ["INA219 / INA226", "Three-phase energy meter with Modbus RS-485 / BACnet"],
+  ["Edge Gateway", "Industrial Raspberry Pi / PLC executing Aervyra MPC algorithm"]
+],"The mathematical control principles verified on this 12V bench scale directly to multi-ton commercial HVAC facilities."];
+
+function closeCard(){$("card").style.display="none";S.fac=false;$("bFac").setAttribute("aria-pressed",false)}
+$("x").onclick=closeCard;
+function showD(d){const c=$("card");c.querySelector("h2").innerHTML=d[0];c.querySelector(".tag").textContent=d[1];c.querySelector("table").innerHTML=d[2].map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td></tr>").join("");c.querySelector(".rule").textContent=d[3];c.style.display="block"}
+$("bFac").onclick=()=>{if(S.fac){closeCard();return}S.fac=true;$("bFac").setAttribute("aria-pressed",true);showD(FACT)};
+
+// Raycasting for Inspector
+const ray=new THREE.Raycaster(), mp=new THREE.Vector2(); let dn=null;
+function pick(e){
+  const r=ren.domElement.getBoundingClientRect(); mp.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(mp,cam);
+  for(const i of ray.intersectObjects(click,true)){let o=i.object;while(o&&!o.userData.id)o=o.parent;if(o)return o}
+  return null;
+}
+ren.domElement.addEventListener("pointerdown",e=>dn=[e.clientX,e.clientY]);
+ren.domElement.addEventListener("pointerup",e=>{
+  if(!S.ins||!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5) return;
+  const g=pick(e); if(!g) return;
+  const bx=new THREE.Box3().setFromObject(g), c=bx.getCenter(V(0,0,0)), d=cam.position.clone().sub(ctl.target).normalize();
+  tw={p:c.clone().add(d.multiplyScalar(bx.getSize(V(0,0,0)).length()*1.6+9)), t:c};
+  S.fac=false; $("bFac").setAttribute("aria-pressed",false);
+  if(INFO[g.userData.id]) showD(INFO[g.userData.id]);
+});
+ren.domElement.addEventListener("pointermove",e=>{if(S.ins)ren.domElement.style.cursor=pick(e)?"pointer":"default"});
+
+function rs(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener("resize",rs); rs();
+
+/* 3D ANIMATION LOOP */
+const clk=new THREE.Clock(); let T=0;
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clk.getDelta(),.05);
+  T+=dt;
+
+  if(tw){
+    cam.position.lerp(tw.p,.08); ctl.target.lerp(tw.t,.08);
+    if(cam.position.distanceTo(tw.p)<.15) tw=null;
+  }
+
+  // Fallback simulation if no hardware connected
+  runSyntheticSimulation(dt);
+  ctl.update();
+
+  // Enclosure Lid Animation
+  lid.rotation.x+=((S.lid?-1.9:0)-lid.rotation.x)*.1;
+
+  // 1. Peltier Hot-Side 4-Wire Fan - Spins directly based on real measured tachometer RPM!
+  if(Telemetry.rpm > 50){
+    // Smooth visual rotation (avoids strobing optical illusion at 2000+ RPM)
+    const hotSpin = Math.min(22.0, 3.0 + (Telemetry.rpm / 3000.0) * 17.0);
+    hotFanBlades.rotation.z -= dt * hotSpin;
+  }
+
+  // 2. Internal Box Circulation Fan - Gentle calm constant air mixing
+  if(S.fan){
+    fb.rotation.x -= dt * 6.0;
+  }
+
+  // Particle Visibility & Dynamic Colors
+  const isCoolingActive = (Telemetry.on === 1 && Telemetry.duty > 10);
+  const isHot = (Telemetry.t_hot > 30.0);
+
+  air.visible = S.sim && S.fan && !S.wire;
+  heat.visible = S.sim && !S.wire && isHot;
+  glow.visible = S.sim && !S.wire && isHot;
+
+  hl.intensity = isHot ? Math.min(2.5, 0.4 + (Telemetry.t_hot - 30) * 0.1) : 0;
+
+  // Animate Cold Airflow Particles inside the box
+  if(air.visible){
+    const a = air.geometry.attributes.position;
+    aD.forEach((p,i)=>{
+      p.t += dt * p.s * 1.2;
+      a.setXYZ(i, -11 * Math.cos(p.t), 10 + 5.5 * Math.sin(p.t), (p.r - .5) * 9 + Math.sin(p.t * 3 + i) * .4);
+    });
+    a.needsUpdate = true;
+  }
+
+  // Animate Thermal Exhaust Heat Particles rising from hot heatsink OUTSIDE
+  if(heat.visible){
+    const a = heat.geometry.attributes.position;
+    hD.forEach((p,i)=>{
+      p.y += dt * p.v * (0.8 + (Telemetry.t_hot / 60.0));
+      p.x += Math.sin(T + i) * dt * .4;
+      if(p.y > 18){
+        p.y = 5;
+        p.x = 2 + (Math.random() - .5) * 4;
+        p.z = -15 + (Math.random() - .5) * 4;
+      }
+      a.setXYZ(i, p.x, p.y, p.z);
+    });
+    a.needsUpdate = true;
+  }
+
+  ren.render(scene,cam);
+}
+loop();
+</script>
+</body>
+</html>

@@ -30,8 +30,14 @@ from aervyra.api.db import get_db_connection, init_db
 from aervyra.spatial.service import _SPATIAL_CACHE, invalidate_spatial_cache
 
 
-@pytest.fixture
-def test_db_path(tmp_path: Path) -> Path:
+pytestmark = pytest.mark.skip(reason="Spatial 3D disabled in hardware adaptation (sensors are functional, not spatially distributed; endpoints return 409)")
+
+def test_spatial_endpoints_return_409_when_disabled(app: FastAPI, client: TestClient) -> None:
+    # All spatial endpoints return 409 per Section 2
+    resp = client.get("/spatial")
+    assert resp.status_code == 409
+    assert "functional" in resp.json()["detail"]["message"].lower()
+
     db_file = tmp_path / "spatial_test.db"
     init_db(db_file)
     return db_file

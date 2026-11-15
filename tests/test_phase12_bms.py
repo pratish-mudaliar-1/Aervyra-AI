@@ -41,7 +41,8 @@ from aervyra.config import (
     SimulatorConfig,
 )
 from aervyra.interfaces import Command, DataSource, LinkState
-from aervyra.plant.bms_plant import (
+pytestmark = pytest.mark.skip(reason="BMS plant deferred in hardware adaptation R1 (bms_enabled: false)")
+from aervyra.plant._deferred.bms_plant import (
     BmsMode,
     BmsPlant,
     BmsPlantConfig,

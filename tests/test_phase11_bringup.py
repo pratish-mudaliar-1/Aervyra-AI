@@ -41,9 +41,9 @@ from aervyra.config import (
     SimulatorConfig,
 )
 from aervyra.interfaces import DataSource
-from aervyra.plant.loopback import LoopbackDevice, LoopbackSerialPort
-from aervyra.plant.serial_plant import SerialPlant
 from aervyra.tariff import TariffConfig
+pytestmark = pytest.mark.skip(reason="Phase 11 serial bringup replaced by HTTP plant and scripts/live_smoke.py in hardware adaptation R1")
+
 
 
 # ---------------------------------------------------------------------------

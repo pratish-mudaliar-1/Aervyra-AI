@@ -2,6 +2,7 @@
 aervyra/llm
 -----------
 Optional read-only LLM agent layer.
+NOTE: Deferred for Peltier bench sensing phase (llm_enabled: false in configs/default.yaml).
 """
 
 from aervyra.llm.base import (

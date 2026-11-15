@@ -263,8 +263,15 @@ def test_sequence_non_monotonic_rejected() -> None:
     r = _good_reading(seq=9)           # goes backwards
     result = v.validate(r)
     assert not result.flags["seq_ok"]
-    assert any("non-monotonic" in reason or "monoton" in reason.lower()
-               for reason in result.reasons), result.reasons
+    # Hardware adapter uses "up" (device uptime) monotonicity checks.
+    # A backwards "up" value signals device reset, not a classic seq gap.
+    assert any(
+        "non-monotonic" in reason
+        or "monoton" in reason.lower()
+        or "reset" in reason.lower()
+        or "decreased" in reason.lower()
+        for reason in result.reasons
+    ), result.reasons
 
 
 # ---------------------------------------------------------------------------

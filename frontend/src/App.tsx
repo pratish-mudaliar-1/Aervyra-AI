@@ -16,7 +16,6 @@ import { DataImportView } from "./views/DataImportView";
 import { UsersView } from "./views/UsersView";
 import { AuditLogView } from "./views/AuditLogView";
 import { HeatmapsView } from "./views/HeatmapsView";
-import { SpatialView } from "./views/SpatialView";
 
 export const App: React.FC = () => {
   const { user, isLoading, hasRole } = useAuth();
@@ -63,7 +62,15 @@ export const App: React.FC = () => {
       case "replay": return <ReplayView />;
       case "experiments": return <ExperimentsView />;
       case "heatmaps": return <HeatmapsView />;
-      case "spatial": return <SpatialView />;
+      case "spatial":
+        return (
+          <div className="error-panel" style={{ marginTop: 20 }}>
+            <strong>Spatial 3D Disabled</strong>
+            <div style={{ marginTop: 6, fontSize: 13 }}>
+              Spatial field interpolation is not available: bench sensors are functional (cold/hot/ambient), not spatially distributed.
+            </div>
+          </div>
+        );
       case "import": return <DataImportView />;
       case "users": return <UsersView />;
       case "audit": return <AuditLogView />;

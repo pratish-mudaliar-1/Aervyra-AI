@@ -782,3 +782,60 @@ Last updated: Frontend & System Integration Complete (Gates C0, C1, C2, D, E, H,
 
 
 
+
+---
+
+## D-R1-01 — Hardware Truth: Peltier Cooler Bench (Not Building Chiller)
+
+**Decision (R1, 2026-11-15):** The physical bench is a small Peltier (thermoelectric) cooler model of a central AC. It is NOT a building and NOT a chiller.
+- Proves: correct multi-sensor ingestion, physical thermal modeling ($Q_{cool} = a \cdot p - b \cdot \Delta T$), and safe control.
+- Does NOT claim: building thermal inertia, occupant behavior, or chiller COP (Peltier effectiveness $\neq$ chiller COP).
+- Supersedes D01: heater-as-cooling analogue sign convention replaced with thermoelectric Peltier cold/hot heatsink dynamics.
+
+**Where used:** `aervyra/interfaces.py`, `aervyra/model.py`, `configs/default.yaml`
+
+---
+
+## D-R1-02 — Telemetry Transport: Wi-Fi HTTP Polling (Not Serial UART)
+
+**Decision (R1, 2026-11-15):** The ESP32 serves JSON over Wi-Fi HTTP at `GET http://<ESP32-IP>/data`, polled at 1 Hz.
+- Serial UART, COBS/CRC32 framing, and loopback PTY emulation are removed.
+- Host clock assigns request, response, and midpoint timestamps (`ts`) because the ESP32 has no battery-backed RTC.
+- Reconnection implements backoff; missed polls are logged and never interpolated.
+
+**Where used:** `aervyra/plant/http_plant.py`, `aervyra/ingest.py`, `configs/devices.yaml`
+
+---
+
+## D-R1-03 — Sensor Truth: INA219, DHT11 Nullable, and DS18B20 Sentinels
+
+**Decision (R1, 2026-11-15):**
+1. INA219 values ($v, i, p$) arrive pre-computed by firmware; host does not calculate shunt voltage drop or calibrate INA226 resistors.
+2. DHT11 humidity (`rh`) updates every ~3 s and can be `null`. Host treats `null` as valid "no reading yet"; never replaces with 0, never forward-fills.
+3. Three DS18B20 sensors ($T_{cold}, T_{hot}, T_{amb}$) strictly reject power-on (`85.0°C`) and read-failure (`-127.0°C`) sentinels.
+4. Hot side $T_{hot}$ triggers software safety warning at 55.0°C before the hardware trip at 65.0°C.
+
+**Where used:** `aervyra/validation.py`, `aervyra/plant/http_plant.py`, `configs/default.yaml`
+
+---
+
+## D-R1-04 — Segmented Energy Accounting Across ESP32 Reboots
+
+**Decision (R1, 2026-11-15):** The firmware `wh` energy counter resets to zero upon ESP32 reboot.
+- The host detects reboots when `up` decreases or `wh` decreases.
+- Each reboot initiates a new UUID `segment_id`.
+- $\Delta Wh$ (`wh_delta_corrected`) is strictly computed within the active segment; energy deltas are never calculated across reset boundaries.
+- Cross-check: Integrated instantaneous power $p \cdot \Delta t$ is monitored against $\Delta Wh$ with tolerance warnings.
+
+**Where used:** `aervyra/ingest.py`, `aervyra/plant/http_plant.py`
+
+---
+
+## D-R1-05 — Spatial 3D Interpolation Feature Flag Disable
+
+**Decision (R1, 2026-11-15):** Spatial 3D field interpolation endpoints return HTTP 409 Conflict with the reason:
+`"not available: sensors are functional (cold/hot/ambient), not spatially distributed"`.
+- Three.js Spatial View is hidden from navigation.
+- Time-of-day temporal heatmaps remain active.
+
+**Where used:** `aervyra/api/routes_spatial.py`, `frontend/src/components/LeftRail.tsx`, `frontend/src/App.tsx`

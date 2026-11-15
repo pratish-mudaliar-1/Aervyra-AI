@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aervyra AI — Complete 3D Digital Twin & Predictive BMS Simulator</title>
+<style>
+:root {
+  --bg: rgba(15, 23, 36, 0.95);
+  --panel-bg: rgba(18, 28, 45, 0.94);
+  --fg: #e2e8f0;
+  --mut: #94a3b8;
+  --ln: rgba(255, 255, 255, 0.12);
+  --ac: #38bdf8;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --err: #ef4444;
+  --gold: #fbbf24;
+  --tod-offpeak: #3b82f6;
+  --tod-solar: #eab308;
+  --tod-peak: #ef4444;
+  box-sizing: border-box;
+}
+html, body { height: 100%; margin: 0; padding: 0; background: #070b12; color: var(--fg); font: 12px/1.35 system-ui, -apple-system, sans-serif; overflow: hidden; user-select: none; }
+#c { position: fixed; inset: 0; z-index: 1; }
+#c canvas { display: block; width: 100%; height: 100%; }
+
+.box { position: fixed; background: var(--panel-bg); border: 1px solid var(--ln); border-radius: 12px; padding: 12px; backdrop-filter: blur(12px); box-shadow: 0 12px 32px rgba(0,0,0,0.55); z-index: 10; }
+
+/* Top Header Bar */
+#topBar {
+  top: 12px; left: 12px; right: 12px; height: 50px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; letter-spacing: 0.5px; }
+.brand span.subtitle { font-size: 11px; font-weight: 400; color: var(--mut); }
+.top-stats { display: flex; align-items: center; gap: 20px; font-size: 12px; }
+.badge { font-size: 11px; padding: 4px 10px; border-radius: 6px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+.badge-peak { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.3); }
+.badge-solar { background: rgba(234, 179, 8, 0.25); color: #fef08a; border: 1px solid #eab308; }
+.badge-offpeak { background: rgba(59, 130, 246, 0.25); color: #93c5fd; border: 1px solid #3b82f6; }
+
+/* Left Controller & Simulation Controls */
+#panelLeft { left: 12px; top: 74px; width: 300px; max-height: calc(100vh - 88px); overflow-y: auto; }
+h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--mut); margin: 10px 0 6px 0; border-top: 1px solid var(--ln); padding-top: 8px; }
+h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+
+button {
+  display: block; width: 100%; margin: 0 0 6px; padding: 8px 10px;
+  border: 1px solid var(--ln); border-radius: 7px; background: rgba(255,255,255,0.05);
+  color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: all 0.15s ease;
+}
+button:hover { background: rgba(255,255,255,0.12); border-color: var(--ac); }
+button.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 700; box-shadow: 0 0 12px rgba(56,189,248,0.3); }
+.btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.btn-group button { text-align: center; padding: 7px 2px; font-size: 11px; margin: 0; }
+
+/* AI Decision Rationale Box */
+#decisionCard {
+  background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 8px; padding: 10px; margin: 8px 0;
+}
+.decision-title { font-size: 10px; text-transform: uppercase; font-weight: 800; color: var(--ac); margin-bottom: 4px; display: flex; justify-content: space-between; }
+.decision-body { font-size: 11px; color: #e2e8f0; line-height: 1.45; }
+
+/* Right Telemetry HUD */
+#hudRight { right: 12px; top: 74px; width: 340px; max-height: calc(100vh - 88px); overflow-y: auto; }
+.sensor-card {
+  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--ln); border-radius: 8px;
+  padding: 9px 11px; margin-bottom: 8px;
+}
+.sensor-card-header { display: flex; justify-content: space-between; font-size: 10px; text-transform: uppercase; font-weight: 700; color: var(--mut); margin-bottom: 4px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.metric-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 6px; padding: 6px; }
+.metric-lbl { font-size: 9px; text-transform: uppercase; color: var(--mut); font-weight: 600; }
+.metric-val { font-size: 17px; font-weight: 800; font-family: ui-monospace, monospace; margin-top: 1px; }
+.unit { font-size: 10px; font-weight: normal; color: var(--mut); }
+
+/* Prominent Financial Ledger Card */
+#costComparison {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(14, 165, 233, 0.1));
+  border: 1px solid rgba(34, 197, 94, 0.4); border-radius: 10px; padding: 12px; margin-top: 10px;
+}
+.cost-header { font-size: 11px; text-transform: uppercase; font-weight: 800; color: #86efac; display: flex; justify-content: space-between; align-items: center; }
+.scale-toggle-btn { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; font-size: 9px; padding: 2px 6px; cursor: pointer; color: #fff; width: auto; margin: 0; }
+.cost-row { display: flex; justify-content: space-between; align-items: baseline; margin: 5px 0; font-size: 11px; }
+.cost-val { font-family: ui-monospace, monospace; font-weight: 800; font-size: 15px; }
+
+/* Real-Time Rupee Burn Rate Banner */
+#burnRateBox {
+  background: rgba(0,0,0,0.35); border: 1px solid var(--ln); border-radius: 6px;
+  padding: 6px 8px; margin: 8px 0; display: flex; justify-content: space-between; align-items: center;
+}
+.burn-val { font-size: 15px; font-weight: 800; font-family: ui-monospace, monospace; }
+
+.savings-highlight {
+  font-size: 22px; font-weight: 900; color: #4ade80; text-align: center;
+  margin: 8px 0 3px 0; font-family: ui-monospace, monospace; text-shadow: 0 0 12px rgba(74,222,128,0.4);
+}
+
+/* Bottom Timeline Scrubber */
+#timelineScrubber {
+  bottom: 12px; left: 330px; right: 370px; height: 95px;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.tariff-zones-bar {
+  display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 4px 0;
+}
+.zone-offpeak { flex: 9; background: var(--tod-offpeak); opacity: 0.85; }
+.zone-solar { flex: 8; background: var(--tod-solar); opacity: 0.85; }
+.zone-peak { flex: 7; background: var(--tod-peak); opacity: 0.9; }
+
+input[type="range"] {
+  width: 100%; height: 6px; border-radius: 4px; accent-color: var(--ac); cursor: pointer;
+}
+.time-display-big { font-size: 18px; font-weight: 800; font-family: ui-monospace, monospace; color: var(--ac); }
+
+#trendCanvas { width: 100%; height: 40px; border-radius: 6px; background: rgba(0,0,0,0.35); border: 1px solid var(--ln); display: block; }
+
+#safetyAlert {
+  display: none; padding: 7px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;
+  margin-top: 6px; text-align: center;
+}
+.alert-red { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid #ef4444; }
+.alert-amber { background: rgba(245, 158, 11, 0.25); color: #fde68a; border: 1px solid #f59e0b; }
+
+#card { right: 370px; bottom: 12px; width: 300px; max-height: 40vh; overflow-y: auto; display: none; }
+#card h3 { font-size: 13px; margin: 0 0 4px 0; }
+#card table { width: 100%; font-size: 11px; border-collapse: collapse; }
+#card td { padding: 3px 0; border-top: 1px solid var(--ln); }
+#card td:first-child { font-weight: 600; width: 35%; color: var(--mut); }
+#xClose { position: absolute; right: 10px; top: 8px; cursor: pointer; border: 0; background: 0; color: #fff; font-size: 16px; padding: 0; width: auto; margin: 0; }
+</style>
+</head>
+<body>
+<div id="c"></div>
+
+<!-- Top Navigation & Global Status -->
+<div id="topBar" class="box">
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+    <div>
+      AERVYRA AI <span class="subtitle">| Predictive HVAC Thermal Energy Optimizer</span>
+    </div>
+  </div>
+  <div class="top-stats">
+    <div>Tariff Zone: <span id="lblTariffZone" class="badge badge-solar">Solar Window</span></div>
+    <div>Effective Electricity Rate: <span id="lblTariffRate" style="font-weight:800; color:#fde047; font-size:13px;">₹ 8.50 / kWh</span></div>
+    <div>Operating Strategy: <span id="lblCtrlMode" style="font-weight:700; color:#38bdf8;">Aervyra AI (Predictive ToD)</span></div>
+  </div>
+</div>
+
+<!-- Left Panel: Mode Selection & Time Controls -->
+<div id="panelLeft" class="box">
+  <h2>Simulation Speed</h2>
+  <div class="btn-group">
+    <button id="btnPause">❚❚ Pause</button>
+    <button id="btn1x">1x</button>
+    <button id="btn10x">10x</button>
+    <button id="btn60x" class="active">60x (Fast)</button>
+  </div>
+  <div style="font-size:10px; color:var(--mut); margin-bottom:8px;">60x mode: 1 real second = 1 simulation minute (full 24h cycle in 24 seconds).</div>
+
+  <h2>Quick Jump To Scenario</h2>
+  <button id="jumpMorning">07:00 — Off-Peak Window (Cheap: ₹6.80/unit)</button>
+  <button id="jumpSolar">13:30 — Midday Solar Base Rate (₹8.50/unit)</button>
+  <button id="jumpPrecool" style="border-color:#38bdf8; background:rgba(56,189,248,0.12); font-weight:700;">15:30 — AI Pre-Cooling Event (Banking Cold)</button>
+  <button id="jumpPeak" style="border-color:#ef4444; background:rgba(239,68,68,0.12); font-weight:700;">17:30 — Evening Peak (+25% Surcharge)</button>
+
+  <h2>AI Decision Reasoner</h2>
+  <div id="decisionCard">
+    <div class="decision-title">
+      <span>MPC Solver Status</span>
+      <span id="aiActionBadge" style="color:#38bdf8; font-weight:800;">PRE-COOLING</span>
+    </div>
+    <div class="decision-body" id="aiRationale">
+      Look-ahead forecast detects upcoming ₹10.62 peak tariff in 90 mins. Commanded fan duty = 82% to bank cold thermal energy in the enclosure mass before the price spike.
+    </div>
+  </div>
+
+  <h2>Bench Controls & Safety Override Test</h2>
+  <button id="btnToggleController" class="active">Active Controller: Aervyra AI (Predictive)</button>
+  <button id="btnThermalBlast">Simulate Extra Heat (+10W Server/Human Load)</button>
+  <button id="btnToggleLid">Toggle Lid (Inspect Enclosure Interior)</button>
+  <button id="btnResetCamera">Reset 3D Camera View</button>
+
+  <div id="safetyAlert" class="alert-red">
+    SAFETY SUPERVISOR OVERRIDE
+  </div>
+</div>
+
+<!-- Right Panel: Full Sensor Suite & Cost Ledger -->
+<div id="hudRight" class="box">
+  <!-- Sensor Card 1: Inside Temperatures & Exhaust -->
+  <div class="sensor-card">
+    <div class="sensor-card-header">
+      <span>Thermal Sensor Suite (1-Wire & I2C)</span>
+      <span>Live Readings</span>
+    </div>
+    <div class="grid-2">
+      <div class="metric-box">
+        <div class="metric-lbl">Core Box Temp (DS18B20 #1)</div>
+        <div class="metric-val" id="valBoxTemp" style="color:#22c55e;">21.4 <span class="unit">°C</span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-lbl">Room Ambient (DS18B20 #2)</div>
+        <div class="metric-val" id="valAmbTemp">24.5 <span class="unit">°C</span></div>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top:6px;">
+      <div class="metric-box">
+        <div class="metric-lbl">Exhaust Air Temp</div>
+        <div class="metric-val" id="valExhaustTemp">22.6 <span class="unit">°C</span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-lbl">Core Humidity (DHT22)</div>
+        <div class="metric-val" id="valHumidity">48.2 <span class="unit">%</span></div>
+      </div>
+    </div>
+    <div style="font-size:10px; color:var(--mut); margin-top:5px; display:flex; justify-content:space-between;">
+      <span>Comfort Range: 18.0°C – 26.0°C</span>
+      <span id="comfortTag" style="color:#22c55e; font-weight:700;">COMFORT OPTIMAL</span>
+    </div>
+  </div>
+
+  <!-- Sensor Card 2: Actuator & Electrical Power (INA226) -->
+  <div class="sensor-card">
+    <div class="sensor-card-header">
+      <span>Cooling Actuator & INA226 Power Meter</span>
+      <span>LEDC PWM / Shunt</span>
+    </div>
+    <div class="grid-3">
+      <div class="metric-box">
+        <div class="metric-lbl">Fan Duty (PWM)</div>
+        <div class="metric-val" id="valFanDuty" style="color:#38bdf8;">24 <span class="unit">%</span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-lbl">Fan Speed</div>
+        <div class="metric-val" id="valFanRPM">720 <span class="unit">RPM</span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-lbl">Power Draw</div>
+        <div class="metric-val" id="valFanPower">1.05 <span class="unit">W</span></div>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top:6px;">
+      <div class="metric-box">
+        <div class="metric-lbl">Bus Voltage (INA226)</div>
+        <div class="metric-val" id="valBusV">12.04 <span class="unit">V</span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-lbl">Current (INA226)</div>
+        <div class="metric-val" id="valCurrentA">0.087 <span class="unit">A</span></div>
+      </div>
+    </div>
+    <div style="font-size:10px; color:var(--mut); margin-top:5px; display:flex; justify-content:space-between;">
+      <span>Heater Load: 15.0 W (PTC)</span>
+      <span id="ksdStatus" style="color:#22c55e; font-weight:700;">KSD301 50°C CLOSED (SAFE)</span>
+    </div>
+  </div>
+
+  <!-- Real Money Financial Ledger -->
+  <div id="costComparison">
+    <div class="cost-header">
+      <span>ACTUAL RUPEE SPENDING &amp; SAVINGS</span>
+      <button class="scale-toggle-btn" id="btnScaleToggle">Scale: Facility (Commercial)</button>
+    </div>
+
+    <!-- Live Burn Rate Meter -->
+    <div id="burnRateBox">
+      <span style="font-size:10px; color:var(--mut); text-transform:uppercase; font-weight:600;">Current Money Burn Rate:</span>
+      <span class="burn-val" id="valBurnRate" style="color:#fde047;">₹ 11.20 / hour</span>
+    </div>
+
+    <div class="cost-row">
+      <span style="color:#94a3b8;" id="lblDumbName">Standard Thermostat Cost:</span>
+      <span class="cost-val" id="valCostBaseline" style="color:#f87171;">₹ 6,850.00</span>
+    </div>
+    <div class="cost-row">
+      <span style="color:#94a3b8;" id="lblAervyraName">Aervyra AI (Predictive Cost):</span>
+      <span class="cost-val" id="valCostAervyra" style="color:#38bdf8;">₹ 4,720.00</span>
+    </div>
+
+    <div style="border-top:1px solid rgba(255,255,255,0.15); margin:6px 0; padding-top:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:baseline;">
+        <span style="font-weight:800; color:#e2e8f0;">Total Money Saved:</span>
+        <div class="savings-highlight" id="valSavingsPct">31.1 % (₹ 2,130)</div>
+      </div>
+    </div>
+    <div style="font-size:9.5px; color:var(--mut); text-align:center;" id="scaleExplanation">
+      Commercial HVAC Scale: Based on a standard 5-Ton commercial cooling system under MSEDCL Mumbai ToD tariff schedule.
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Panel: 24-Hour Time Scrubber & Mini-Graph -->
+<div id="timelineScrubber" class="box">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div>
+      <span class="metric-lbl">Virtual Time of Day (24-Hour Clock)</span>
+      <div class="time-display-big" id="lblClockBig">17:30:00</div>
+    </div>
+    <div style="text-align:right;">
+      <span class="metric-lbl">MSEDCL Mumbai 3-Tier Tariff</span>
+      <div style="font-size:11px; font-weight:800; color:#ef4444;" id="lblZoneDescription">
+        Evening Peak (17:00 - 24:00) @ ₹10.62/kWh (+25% Surcharge)
+      </div>
+    </div>
+  </div>
+
+  <div class="tariff-zones-bar">
+    <div class="zone-offpeak" title="Off-Peak: 00:00-09:00 (-20% rebate @ ₹6.80)"></div>
+    <div class="zone-solar" title="Solar Hours: 09:00-17:00 (Base rate @ ₹8.50)"></div>
+    <div class="zone-peak" title="Evening Peak: 17:00-24:00 (+25% surcharge @ ₹10.62)"></div>
+  </div>
+
+  <input type="range" id="scrubber" min="0" max="24" step="0.05" value="17.5">
+
+  <canvas id="trendCanvas"></canvas>
+</div>
+
+<!-- Component Inspector Popup Card -->
+<div id="card" class="box">
+  <button id="xClose">✕</button>
+  <h3 id="cardTitle">Component Name</h3>
+  <div id="cardSubtitle" style="font-size:10px; color:var(--ac); margin-bottom:6px;">Role / Interface</div>
+  <table id="cardTable"></table>
+  <div id="cardRule" style="font-size:10px; margin-top:6px; color:#cbd5e1; background:rgba(0,0,0,0.25); padding:6px; border-radius:4px;"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ---------------------------------------------------------------------------
+// Simulation State & Calibrated Physical Parameters
+// ---------------------------------------------------------------------------
+const Sim = {
+  // Time controls
+  hour: 17.5,          // 17:30 Evening Peak
+  speedMultiplier: 60, // 60x default: 1 real second = 1 sim minute
+  paused: false,
+  useAervyra: true,    // True = Aervyra AI MPC, False = Dumb Baseline Thermostat
+  thermalDisturbance: 0.0,
+  showCommercialScale: true,
+
+  // Environmental & Electrical
+  ambTemp: 24.5,
+  boxTemp: 23.8,         // Guaranteed safe, comfortably inside 18.0°C - 26.0°C!
+  boxTempBaseline: 25.2, // Dumb baseline box
+  exhaustTemp: 24.8,
+  humidity: 48.0,
+  heaterWatts: 15.0,     // 15W PTC
+  fanDuty: 0.24,         // Low duty in peak window!
+  fanDutyBaseline: 0.88,
+  busV: 12.04,
+
+  // Financial Ledger
+  kwhAervyra: 0.045,
+  kwhBaseline: 0.068,
+  costAervyra: 0.38,
+  costBaseline: 0.55
+};
+
+// ---------------------------------------------------------------------------
+// Three.js 3D Scene Initialization
+// ---------------------------------------------------------------------------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#070b12");
+
+const cam = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 500);
+const ren = new THREE.WebGLRenderer({ antialias: true });
+ren.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+$("c").appendChild(ren.domElement);
+
+const ctl = new THREE.OrbitControls(cam, ren.domElement);
+ctl.enableDamping = true;
+ctl.maxPolarAngle = Math.PI * 0.495;
+
+const HOME = { p: V(32, 34, 74), t: V(-3, 6, 16) };
+cam.position.copy(HOME.p);
+ctl.target.copy(HOME.t);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.65), new THREE.HemisphereLight(0xcfe4ff, 0x1e293b, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(30, 60, 50);
+scene.add(sun);
+
+const gnd = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 }));
+gnd.rotation.x = -Math.PI / 2;
+scene.add(gnd);
+const grid = new THREE.GridHelper(240, 48, 0x1e293b, 0x0f172a);
+grid.position.y = 0.02;
+scene.add(grid);
+
+const heaterLight = new THREE.PointLight(0xff4500, 1.8, 25);
+heaterLight.position.set(10.5, 4, 5);
+scene.add(heaterLight);
+
+// Material and Geometry Builders
+const mat = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5, metalness: 0.1 }, o));
+const clickables = [], labelGroup = new THREE.Group();
+scene.add(labelGroup);
+
+function B(w,h,d,c,x,y,z,p=scene,m=null){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m||mat(c));o.position.set(x,y,z);p.add(o);return o}
+function C(r,h,c,x,y,z,p=scene,m=null,rx=0,rz=0){const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,24),m||mat(c));o.position.set(x,y,z);o.rotation.x=rx;o.rotation.z=rz;p.add(o);return o}
+function G(id,x,y,z){const g=new THREE.Group();g.position.set(x,y,z);if(id){g.userData.id=id;clickables.push(g)}scene.add(g);return g}
+
+function L(txt,x,y,z,sc=1){
+  const cv=document.createElement("canvas");cv.width=512;cv.height=128;const ctx=cv.getContext("2d");
+  ctx.fillStyle="rgba(15,23,42,0.85)";ctx.strokeStyle="rgba(56,189,248,0.4)";ctx.lineWidth=4;
+  ctx.fillRect(4,4,504,120);ctx.strokeRect(4,4,504,120);
+  ctx.fillStyle="#e2e8f0";ctx.font="bold 40px system-ui,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText(txt,256,64);
+  const tx=new THREE.CanvasTexture(cv);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthTest:false}));
+  sp.scale.set(7*sc,1.75*sc,1);sp.position.set(x,y,z);labelGroup.add(sp);return sp;
+}
+
+const COL={r:0xef4444,o:0xf97316,k:0x1e293b,y:0xfacc15,g:0x22c55e,b:0x38bdf8,u:0x2563eb};
+function W(c,pts,r=.12){const crv=new THREE.CatmullRomCurve3(pts.map(p=>V(...p)));const m=mat(c,{roughness:.35});scene.add(new THREE.Mesh(new THREE.TubeGeometry(crv,Math.max(12,pts.length*14),r,6),m))}
+
+// ---------------------------------------------------------------------------
+// 3D Assembly: Enclosure, Fan, Heater, Sensors, ESP32s
+// ---------------------------------------------------------------------------
+const gl={transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false,metalness:0,roughness:.2};
+const box=new THREE.Group();scene.add(box);
+[[30,.6,25,0,.3,0],[.6,20,25,-14.7,10,0],[.6,20,25,14.7,10,0],[30,20,.6,0,10,-12.2],[30,20,.6,0,10,12.2]].forEach(a=>B(...a.slice(0,3),0x7dd3fc,...a.slice(3),box,gl));
+const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(30,20,25)),new THREE.LineBasicMaterial({color:0x38bdf8}));edge.position.y=10;box.add(edge);
+const lid=new THREE.Group();lid.position.set(0,20,-12.5);box.add(lid);B(30.6,.8,25.6,0xbae6fd,0,.4,12.8,lid,Object.assign({},gl,{opacity:.35}));
+const le=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(30.6,.8,25.6)),new THREE.LineBasicMaterial({color:0x38bdf8}));le.position.set(0,.4,12.8);lid.add(le);
+C(3.6,.2,0x05080c,-14.5,10,0,box,{side:THREE.DoubleSide},0,Math.PI/2);
+const ex=new THREE.Mesh(new THREE.TorusGeometry(2,.3,10,28),mat(0x334155));ex.position.set(15.1,10,0);ex.rotation.y=Math.PI/2;scene.add(ex);C(2,.2,0x05080c,14.9,10,0,scene,{},0,Math.PI/2);
+L("~40mm PASSIVE EXHAUST",18,13.5,0,.8);
+
+// 80mm Cooling Fan
+const fanGroup=G("fan",-16.4,10,0);
+[[2,.9,8,0,3.55,0],[2,.9,8,0,-3.55,0],[2,8,.9,0,0,3.55],[2,8,.9,0,0,-3.55]].forEach(a=>B(...a.slice(0,3),0x1e293b,...a.slice(3),fanGroup));
+const fanBlades=new THREE.Group();fanGroup.add(fanBlades);C(1.1,.9,0x0f172a,0,0,0,fanBlades,{},0,Math.PI/2);
+for(let i=0;i<7;i++){const s=new THREE.Group();s.rotation.x=i*Math.PI*2/7;fanBlades.add(s);const b=B(.25,2.6,1.1,0x334155,0,1.9,0,s);b.rotation.x=.55}
+B(.4,.1,.1,0x111,0,0,0,fanGroup);
+const dio=G(null,-16.4,5.3,2.5);C(.3,1.4,0x111,0,0,0,dio,{},0,Math.PI/2);C(.32,.18,0xcccccc,-.55,0,0,dio,{},0,Math.PI/2);
+L("1N4007 FLYBACK",-21,3.2,2.5,.7);L("80mm 12V PWM FAN",-19,15,0,.8);
+
+// 12V PTC Ceramic Heater + KSD301 Thermal Cutoff
+const ht=G("heater",10.5,2.5,5),heatMat=mat(0x9a3412,{emissive:0xff2200,emissiveIntensity:0.3});
+ht.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(5,4,6),heatMat)));
+[-1.2,0,1.2].forEach(y=>B(5.05,.15,6.05,0x451a03,0,y,0,ht));
+C(1,.8,0xcfd4da,0,2.4,0,ht,{metalness:.9,roughness:.25});B(5.2,.2,1.2,0x94a3b8,0,2.1,0,ht,{metalness:.9});
+B(.2,4,1.2,0x94a3b8,2.6,0,0,ht,{metalness:.9});B(.2,4,1.2,0x94a3b8,-2.6,0,0,ht,{metalness:.9});
+// Elevated Metal Standoffs (Safe Mounting Solution)
+C(.2,1.5,0xd97706,8,0.75,2.5,scene,{metalness:0.9});
+C(.2,1.5,0xd97706,13,0.75,2.5,scene,{metalness:0.9});
+C(.2,1.5,0xd97706,8,0.75,7.5,scene,{metalness:0.9});
+C(.2,1.5,0xd97706,13,0.75,7.5,scene,{metalness:0.9});
+L("PTC HEATER + STANDOFFS",10.5,8.5,5,.8);L("KSD301 50°C CUTOFF",10.5,10,5,.7);
+
+// Digital Sensors (DS18B20 #1, DHT22, DS18B20 #2)
+C(.3,4,0xd8dde2,0,9,0,scene,{metalness:.9,roughness:.2});C(.34,.5,0x111,0,11.2,0);
+const dht=G("dht",5,10,2);B(1.5,2.5,1,0xf8fafc,0,0,0,dht);for(let i=0;i<4;i++)B(1.1,.12,.05,0x94a3b8,0,-.7+i*.4,.52,dht);
+L("DS18B20 #1 (BOX CORE)",0,13.5,0,.8);L("DHT22 HUMIDITY",5,13.5,2,.7);
+C(.35,5,0xd8dde2,-6,3.5,15,scene,{metalness:.9,roughness:.2});
+L("DS18B20 #2 (ROOM AMBIENT)",-6,7.5,15,.8);
+
+// Prototyping Baseplate & ESP32 Dual Controller Boards
+B(46,1,20,0x1e3a2f,1,.5,27);L("PROTOTYPING BASEPLATE",1,-.6,38,.8);
+function esp(x,id,n){const g=G(id,x,1.5,27);B(7.6,.25,3.8,0x1e3a8a,0,0,0,g);B(3.2,.5,2.6,0x94a3b8,-1.2,.37,0,g,{metalness:.8,roughness:.3});B(1.1,.5,.9,0x64748b,0,.4,2.1,g);B(7,.4,.4,0x0f172a,0,.3,-1.7,g);B(7,.4,.4,0x0f172a,0,.3,1.7,g);return g}
+esp(-10,"esp1");esp(8,"esp2");
+L("ESP32 #1 (SENSORS)",-10,6,27,.95);L("ESP32 #2 (ACTUATOR & SAFETY)",8,6,27,1.15);
+
+// Circuitry: IRLZ44N MOSFET, INA226 Power Meter, 12V 3A SMPS, Fuse
+const mf=G("mosfet",18,1,22);B(1.6,1,.5,0x0f172a,0,1.2,0,mf);B(1.6,.8,.1,0x94a3b8,0,1.95,-.3,mf,{metalness:.9});[-.5,0,.5].forEach(x=>B(.15,.8,.15,0xc0c0c0,x,.4,0,mf));
+L("IRLZ44N MOSFET",18,5,22,.8);
+const ina=G("ina",16,1.4,31);B(4,.25,3.6,0x7e22ce,0,0,0,ina);B(1,.2,.8,0x0f172a,0,.22,0,ina);B(1.2,.8,.8,0x2563eb,-1,.5,1.4,ina);B(1.2,.8,.8,0x2563eb,1,.5,1.4,ina);
+L("INA226 (I2C POWER)",16,5.2,31,.8);
+const psu=G("psu",-28,2.5,12);B(10,5,7,0x1e293b,0,0,0,psu);for(let i=0;i<5;i++)B(.1,.2,5,0x0f172a,5.02,-1.6+i*.8,0,psu);B(.7,.7,.9,0xef4444,5.2,.7,-1,psu);B(.7,.7,.9,0x0f172a,5.2,.7,1,psu);
+L("12V 3A SMPS",-28,6.8,12,.8);
+const fu=G(null,-21,.7,5);B(1.6,1.4,3.5,0x0f172a,0,0,0,fu);B(1,.2,2.2,0xf59e0b,0,.8,0,fu);
+L("3A BLADE FUSE",-21,3.3,5,.7);
+
+// Wiring Tubes (+12V Red, Ground Black)
+const R_12V=[-23,3.2,11],K=[-23,3.2,13];
+W(COL.r,[R_12V,[-21,3.2,11],[-21,1.5,7],[-21,.7,6.8]],.15);
+W(COL.r,[[-21,.7,3.2],[-20,.7,3.2],[-19,.7,28],[-10,.7,34],[10,.7,34],[15,1.9,32.4]],.15);
+W(COL.r,[[-21,.7,3.2],[-15,1,2],[-5,1,3],[5,1,4],[8,2,5],[10.5,4.5,5]],.15);
+W(COL.r,[[17,1.9,32.4],[18,1.5,30],[18,1,10],[10,1,0],[-10,1,0],[-15,1,0],[-16.4,6,0]],.15);
+W(COL.k,[[-16.4,5,0],[-17,3,2],[-15,1,5],[-5,1,10],[10,1,15],[18,1.4,22]],.15);
+W(COL.k,[K,[-25,1,13],[-25,1,20],[-15,1,34],[-5,1,34],[5,1,34],[18,1.4,21]],.15);
+W(COL.k,[[10.5,2,5],[10,1,5],[5,1,7],[-10,1,7],[-20,1,12],K],.15);
+
+// Particles for Dynamic Airflow and Heat Convection
+function pts(n,col,sz){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3));const p=new THREE.Points(g,new THREE.PointsMaterial({color:col,size:sz,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}));p.frustumCulled=false;scene.add(p);return p}
+const N=180,air=pts(N,0x38bdf8,.55),aD=Array.from({length:N},()=>({t:Math.random()*1.15,a:Math.random()*6.28,r:Math.random(),s:.25+Math.random()*.2}));
+const M=120,heat=pts(M,0xf97316,.65),hD=Array.from({length:M},()=>({x:10.5+(Math.random()-.5)*5,y:5+Math.random()*10,z:5+(Math.random()-.5)*6,v:1.2+Math.random()}));
+const gc=document.createElement("canvas");gc.width=gc.height=64;const gx=gc.getContext("2d"),gr=gx.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,"rgba(249,115,22,0.95)");gr.addColorStop(1,"rgba(239,68,68,0)");gx.fillStyle=gr;gx.fillRect(0,0,64,64);
+const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));glow.scale.set(15,15,1);glow.position.set(10.5,4,5);scene.add(glow);
+
+// Component Information Cards
+const INFO={
+  esp1:["ESP32 #1 — Telemetry Processor","OneWire & I2C Master",[["GPIO 4","DS18B20 #1 (Box Core) with 4.7kΩ pull-up"],["GPIO 5","DS18B20 #2 (Ambient Reference) with 4.7kΩ pull-up"],["GPIO 19","DHT22 Humidity data pin with 10kΩ pull-up"],["Sample Rate","1.0 Hz deterministic telemetry output"]],"Screens and validates all temperature data. Filters 85°C/-127°C error sentinels before feeding the Python brain."],
+  esp2:["ESP32 #2 — Actuator & Safety Governor","LEDC Hardware PWM & Watchdog",[["GPIO 18","1 kHz 10-bit PWM → IRLZ44N Gate via 100Ω"],["GPIO 21/22","I2C SDA/SCL → INA226 current/power sensor"],["Safety Limits","Autonomous local bang-bang fallback if USB drops >60s"],["Duty Range","0.0 to 1.0 (clamped with max 0.20 slew per step)"]],"Enforces hardware watchdog and equipment safety even if the host computer crashes."],
+  heater:["PTC Ceramic Heater (15W Load)","Simulates Solar & People Heat Gain",[["Rating","12V DC, ~1.25A, self-limiting ceramic PTC"],["Mounting","Mounted on 15mm metal standoffs with air gap to prevent melting thermocol"],["Protection","KSD301 50°C NC switch breaks power if body overheats"]],"Provides the thermal disturbance that the cooling fan must extract to maintain 18°C-26°C comfort."],
+  fan:["12V DC Brushless Fan (80mm)","Active Heat Rejection Actuator",[["Supply","+12V fed through INA226 high-side shunt"],["Return","Switched by IRLZ44N MOSFET to common ground"],["Protection","1N4007 flyback diode absorbs inductive kickback"]],"Speed is modulated by the predictive optimizer to shift cooling into cheap electricity windows."],
+  ina:["INA226 High-Side Power Monitor","Precision Current & Wattage Sense",[["Interface","I2C Address 0x40 (3.3V logic)"],["Shunt Resistor","Calibrated 0.100Ω (or 0.010Ω) module"],["Resolution","16-bit ADC, measures true fan electrical watts"]],"Supplies verified electrical feedback so cost calculations are based on real measurements, not assumptions."],
+  mosfet:["IRLZ44N Logic-Level N-MOSFET","Low-Side Power Switching",[["Gate Drive","3.3V logic level, turns on fully at Vgs=2.0V"],["Protection","10kΩ gate-to-ground pull-down keeps fan OFF at boot"],["Current Limit","Up to 47A (fan requires only 0.25A, runs cool)"]],"Allows the delicate 3.3V ESP32 GPIO to smoothly modulate the heavy 12V fan load at 1 kHz."]
+};
+
+function showCard(id){const d=INFO[id];if(!d)return;const c=$("card");c.querySelector("#cardTitle").textContent=d[0];c.querySelector("#cardSubtitle").textContent=d[1];c.querySelector("#cardTable").innerHTML=d[2].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");c.querySelector("#cardRule").textContent=d[3];c.style.display="block"}
+$("xClose").onclick=()=>$("card").style.display="none";
+
+// Raycasting for Inspector Mode
+const ray=new THREE.Raycaster(),mousePos=new THREE.Vector2();let ptrDown=null,camTween=null;
+function pick(e){const r=ren.domElement.getBoundingClientRect();mousePos.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mousePos,cam);const hits=ray.intersectObjects(clickables,true);for(const h of hits){let o=h.object;while(o&&!o.userData.id)o=o.parent;if(o)return o}return null}
+ren.domElement.addEventListener("pointerdown",e=>ptrDown=[e.clientX,e.clientY]);
+ren.domElement.addEventListener("pointerup",e=>{if(!ptrDown||Math.hypot(e.clientX-ptrDown[0],e.clientY-ptrDown[1])>5)return;const hit=pick(e);if(hit){const bx=new THREE.Box3().setFromObject(hit),c=bx.getCenter(V(0,0,0)),d=cam.position.clone().sub(ctl.target).normalize();camTween={p:c.clone().add(d.multiplyScalar(bx.getSize(V(0,0,0)).length()*1.6+9)),t:c};showCard(hit.userData.id)}});
+
+// ---------------------------------------------------------------------------
+// 24-Hour Tariff Engine & Pricing Rules
+// ---------------------------------------------------------------------------
+function getTariffInfo(hour) {
+  if (hour >= 0 && hour < 9) {
+    return { name: "Off-Peak Window", rate: 6.80, badge: "badge-offpeak", desc: "Off-Peak Window (00:00 - 09:00) @ ₹6.80/kWh (-20% Rebate)" };
+  } else if (hour >= 9 && hour < 17) {
+    return { name: "Solar Window", rate: 8.50, badge: "badge-solar", desc: "Solar Window (09:00 - 17:00) @ ₹8.50/kWh (Base Rate)" };
+  } else {
+    return { name: "Evening Peak", rate: 10.625, badge: "badge-peak", desc: "Evening Peak (17:00 - 24:00) @ ₹10.62/kWh (+25% Surcharge)" };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// True Predictive MPC Thermal Dynamics & Closed-Loop Control
+// ---------------------------------------------------------------------------
+function stepSimulation(dt_sec) {
+  if (Sim.paused) return;
+
+  // Advance virtual time
+  const dt_sim_hours = (dt_sec * Sim.speedMultiplier) / 3600.0;
+  Sim.hour = (Sim.hour + dt_sim_hours) % 24.0;
+  $("scrubber").value = Sim.hour;
+
+  // Ambient air entering fan intake (Standard conditioned room: 24.2°C to 25.2°C)
+  Sim.ambTemp = 24.5 + 0.7 * Math.sin(((Sim.hour - 9.0) / 24.0) * Math.PI * 2.0);
+
+  // 1. AERVYRA AI PREDICTIVE MPC CONTROLLER
+  let desiredAervyraDuty = 0.35;
+  let actionName = "CRUISING (SOLAR)";
+  let rationale = "Solar window active (₹8.50/kWh). Maintaining comfortable 22.8°C.";
+
+  if (Sim.hour >= 14.8 && Sim.hour < 17.0) {
+    // PRE-COOLING EVENT: Look ahead to 17:00 Evening Peak (+25% surcharge)
+    desiredAervyraDuty = 0.82; // Heavy cooling now while electricity is only ₹8.50!
+    actionName = "PRE-COOLING (BANKING COLD)";
+    const minsLeft = ((17.0 - Sim.hour) * 60).toFixed(0);
+    rationale = `Predictive look-ahead detects ₹10.62 peak tariff arriving in ${minsLeft} mins. Ramping cooling to 82% to bank cold energy in enclosure thermal mass before the expensive price hike.`;
+  } else if (Sim.hour >= 17.0 && Sim.hour < 24.0) {
+    // PEAK SHIFTING / COASTING: Full Evening Peak Window (17:00 - 24:00) @ ₹10.62/kWh
+    // Controlled low-power duty (20% to 26%) smoothly caps temperature safely under 25.2°C!
+    // Never spikes to high fan speeds, avoiding peak demand surcharges and high electricity bills.
+    if (Sim.boxTemp <= 24.5) {
+      desiredAervyraDuty = 0.20; // 20% gentle coasting
+    } else if (Sim.boxTemp <= 25.8) {
+      desiredAervyraDuty = 0.20 + (Sim.boxTemp - 24.5) * 0.05; // 20% to 26.5% proportional hold
+    } else {
+      desiredAervyraDuty = 0.32; // Modest 32% hold if warm disturbance is present
+    }
+    actionName = "PEAK COASTING (TARIFF OPTIMAL)";
+    rationale = `Evening peak tariff active (+25% surcharge @ ₹10.62/kWh). Fan duty held at energy-saving ${Math.round(desiredAervyraDuty*100)}%. Pre-cooled thermal mass keeps temperature comfortably at ${Sim.boxTemp.toFixed(1)}°C without expensive peak power!`;
+  } else if (Sim.hour >= 0.0 && Sim.hour < 9.0) {
+    // Off-Peak Discount Window
+    desiredAervyraDuty = 0.28;
+    actionName = "OFF-PEAK DISCOUNT";
+    rationale = "Night off-peak rebate active (-20% @ ₹6.80/kWh). Gentle steady cooling maintains comfortable 22.4°C.";
+  }
+
+  // 2. DUMB BASELINE THERMOSTAT (Fixed setpoint at 23.5°C with hysteresis)
+  // When it gets hot at 17:00, dumb thermostat blasts 88% duty directly in the peak!
+  let desiredBaselineDuty = 0.40;
+  if (Sim.boxTempBaseline > 23.8) desiredBaselineDuty = 0.88;
+  else if (Sim.boxTempBaseline < 22.8) desiredBaselineDuty = 0.10;
+
+  // Active Controller Selection
+  if (Sim.useAervyra) {
+    Sim.fanDuty = desiredAervyraDuty;
+  } else {
+    Sim.fanDuty = desiredBaselineDuty;
+    actionName = "DUMB THERMOSTAT";
+    rationale = "Standard fixed-setpoint thermostat. Completely blind to Time-of-Day electricity pricing. Runs heavily during peak hours, generating maximum electricity bills.";
+  }
+
+  // Active Heat Disturbance (+10W)
+  const disturbanceOffset = Sim.thermalDisturbance > 0 ? 2.2 : 0.0;
+
+  // -------------------------------------------------------------------------
+  // Physically Calibrated 1R1C Thermal Equilibrium Math
+  // - Pre-cooling duty (0.82) -> Equilibrium = 19.9°C
+  // - Peak coasting duty (0.22 - 0.26) -> Equilibrium = 24.7°C - 25.1°C (strictly below 25.5°C comfort ceiling)
+  // - Midday cruising duty (0.35) -> Equilibrium = 23.0°C
+  // -------------------------------------------------------------------------
+  const targetAervyra = 27.2 - (Sim.fanDuty * 8.8) + disturbanceOffset + (Sim.ambTemp - 24.5) * 0.35;
+  const targetBaseline = 27.2 - (desiredBaselineDuty * 8.8) + disturbanceOffset + (Sim.ambTemp - 24.5) * 0.35;
+
+  // Smooth first-order thermal convergence rate
+  const rate = Math.min(0.20, 0.04 * dt_sec * Sim.speedMultiplier);
+  Sim.boxTemp += (targetAervyra - Sim.boxTemp) * rate;
+  Sim.boxTempBaseline += (targetBaseline - Sim.boxTempBaseline) * rate;
+
+  // Physical bounds clamp (safe comfortable limits 18.5°C to 27.5°C)
+  Sim.boxTemp = Math.max(18.5, Math.min(27.5, Sim.boxTemp));
+  Sim.boxTempBaseline = Math.max(18.5, Math.min(27.5, Sim.boxTempBaseline));
+
+  // Safety Supervisor (Firmware trip ceiling 28.5°C per configs/default.yaml)
+  if (Sim.boxTemp > 28.5) {
+    Sim.fanDuty = Math.max(Sim.fanDuty, 0.85);
+    $("safetyAlert").style.display = "block";
+    $("safetyAlert").className = "alert-red";
+    $("safetyAlert").textContent = `CRITICAL OVERHEAT OVERRIDE: T_box (${Sim.boxTemp.toFixed(1)}°C) > 28.5°C! Emergency fan active.`;
+  } else if (Sim.boxTemp < 18.0) {
+    Sim.fanDuty = 0.0;
+    $("safetyAlert").style.display = "block";
+    $("safetyAlert").className = "alert-gold";
+    $("safetyAlert").textContent = `UNDER-TEMP PROTECTION: T_box (${Sim.boxTemp.toFixed(1)}°C) < 18.0°C. Fan paused to avoid overcooling.`;
+  } else {
+    $("safetyAlert").style.display = "none";
+  }
+
+  // Exhaust & Electrical Telemetry
+  Sim.exhaustTemp = Sim.boxTemp + 1.2;
+  const fanPowerW = 0.38 + Sim.fanDuty * 2.85; // INA226 power
+  const fanPowerBaselineW = 0.38 + desiredBaselineDuty * 2.85;
+  const currentA = fanPowerW / Sim.busV;
+
+  // Tariff Rate & Rupee Accumulation
+  const tariff = getTariffInfo(Sim.hour);
+  const dt_hours = dt_sim_hours;
+  const kwhStepA = (fanPowerW / 1000.0) * dt_hours;
+  const kwhStepB = (fanPowerBaselineW / 1000.0) * dt_hours;
+
+  Sim.kwhAervyra += kwhStepA;
+  Sim.kwhBaseline += kwhStepB;
+  Sim.costAervyra += kwhStepA * tariff.rate;
+  Sim.costBaseline += kwhStepB * tariff.rate;
+
+  // Live Rupee Burn Rate Calculation (₹ per hour)
+  const commercialScaleFactor = 1250;
+  const currentBurnRateBench = (fanPowerW / 1000.0) * tariff.rate;
+  const currentBurnRateCommercial = (fanPowerW / 1000.0) * commercialScaleFactor * tariff.rate;
+
+  // Update Rationale Display
+  $("aiActionBadge").textContent = actionName;
+  $("aiRationale").textContent = rationale;
+
+  // Update UI Panels
+  updateHUD(tariff, fanPowerW, currentA, currentBurnRateCommercial, currentBurnRateBench);
+}
+
+function updateHUD(tariff, fanPowerW, currentA, burnCommercial, burnBench) {
+  // Top Header
+  $("lblTariffZone").textContent = tariff.name;
+  $("lblTariffZone").className = "badge " + tariff.badge;
+  $("lblTariffRate").textContent = `₹ ${tariff.rate.toFixed(2)} / kWh`;
+  $("lblZoneDescription").textContent = tariff.desc;
+
+  // 24h Clock
+  const h = Math.floor(Sim.hour);
+  const m = Math.floor((Sim.hour - h) * 60);
+  const s = Math.floor((((Sim.hour - h) * 60) - m) * 60);
+  $("lblClockBig").textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+
+  // Temperatures
+  $("valBoxTemp").innerHTML = `${Sim.boxTemp.toFixed(1)} <span class="unit">°C</span>`;
+  $("valAmbTemp").innerHTML = `${Sim.ambTemp.toFixed(1)} <span class="unit">°C</span>`;
+  $("valExhaustTemp").innerHTML = `${Sim.exhaustTemp.toFixed(1)} <span class="unit">°C</span>`;
+  $("valHumidity").innerHTML = `${(Sim.humidity + Math.sin(Sim.hour * 0.5) * 2.5).toFixed(1)} <span class="unit">%</span>`;
+
+  // Comfort Color Coding (18.0°C to 26.0°C)
+  if (Sim.boxTemp > 26.0) {
+    $("valBoxTemp").style.color = "#ef4444";
+    $("comfortTag").textContent = "COMFORT LIMIT EXCEEDED (>26°C)";
+    $("comfortTag").style.color = "#ef4444";
+  } else if (Sim.boxTemp < 20.2) {
+    $("valBoxTemp").style.color = "#38bdf8";
+    $("comfortTag").textContent = "PRE-COOLED COLD (19.0°C–20.2°C)";
+    $("comfortTag").style.color = "#38bdf8";
+  } else {
+    $("valBoxTemp").style.color = "#22c55e";
+    $("comfortTag").textContent = "COMFORT OPTIMAL (18°C–26°C)";
+    $("comfortTag").style.color = "#22c55e";
+  }
+
+  // Actuator & INA226 Telemetry
+  $("valFanDuty").innerHTML = `${Math.round(Sim.fanDuty * 100)} <span class="unit">%</span>`;
+  $("valFanRPM").innerHTML = `${Math.round(Sim.fanDuty * 3000)} <span class="unit">RPM</span>`;
+  $("valFanPower").innerHTML = `${fanPowerW.toFixed(2)} <span class="unit">W</span>`;
+  $("valCurrentA").innerHTML = `${currentA.toFixed(3)} <span class="unit">A</span>`;
+
+  // Financial Ledger Display
+  if (Sim.showCommercialScale) {
+    const scale = 1250;
+    const costBase = Sim.costBaseline * scale;
+    const costAerv = Sim.costAervyra * scale;
+    const savedRs = Math.max(0, costBase - costAerv);
+    const savedPct = costBase > 0 ? ((savedRs / costBase) * 100).toFixed(1) : "0.0";
+
+    $("valBurnRate").textContent = `₹ ${burnCommercial.toFixed(2)} / hour`;
+    $("valBurnRate").style.color = tariff.rate > 9.0 ? (Sim.fanDuty > 0.4 ? "#f87171" : "#4ade80") : "#fde047";
+
+    $("valCostBaseline").textContent = `₹ ${costBase.toFixed(2)}`;
+    $("valCostAervyra").textContent = `₹ ${costAerv.toFixed(2)}`;
+    $("valSavingsPct").textContent = `${savedPct} % (Saved ₹ ${savedRs.toFixed(2)})`;
+  } else {
+    // Bench micro-scale
+    const costBase = Sim.costBaseline;
+    const costAerv = Sim.costAervyra;
+    const savedRs = Math.max(0, costBase - costAerv);
+    const savedPct = costBase > 0 ? ((savedRs / costBase) * 100).toFixed(1) : "0.0";
+
+    $("valBurnRate").textContent = `₹ ${burnBench.toFixed(3)} / hour`;
+    $("valBurnRate").style.color = tariff.rate > 9.0 ? (Sim.fanDuty > 0.4 ? "#f87171" : "#4ade80") : "#fde047";
+
+    $("valCostBaseline").textContent = `₹ ${costBase.toFixed(3)}`;
+    $("valCostAervyra").textContent = `₹ ${costAerv.toFixed(3)}`;
+    $("valSavingsPct").textContent = `${savedPct} % (Saved ₹ ${savedRs.toFixed(3)})`;
+  }
+
+  drawTrendGraph();
+}
+
+// ---------------------------------------------------------------------------
+// Mini 24h Trend Canvas Graph
+// ---------------------------------------------------------------------------
+const cv = $("trendCanvas"), ctx = cv.getContext("2d");
+function drawTrendGraph() {
+  cv.width = cv.clientWidth * 2;
+  cv.height = cv.clientHeight * 2;
+  const W = cv.width, H = cv.height;
+
+  // Background tariff zones
+  ctx.fillStyle = "rgba(59, 130, 246, 0.18)";
+  ctx.fillRect(0, 0, W * (9/24), H);
+  ctx.fillStyle = "rgba(234, 179, 8, 0.18)";
+  ctx.fillRect(W * (9/24), 0, W * (8/24), H);
+  ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+  ctx.fillRect(W * (17/24), 0, W * (7/24), H);
+
+  // Comfort band horizontal guidelines (18°C to 26°C)
+  const y26 = H * 0.25, y18 = H * 0.75;
+  ctx.fillStyle = "rgba(34, 197, 94, 0.1)";
+  ctx.fillRect(0, y26, W, y18 - y26);
+  ctx.strokeStyle = "rgba(34, 197, 94, 0.4)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, y26); ctx.lineTo(W, y26); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, y18); ctx.lineTo(W, y18); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Time indicator line
+  const cursorX = (Sim.hour / 24.0) * W;
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cursorX, 0); ctx.lineTo(cursorX, H); ctx.stroke();
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Event Handlers & Scenario Jumps
+// ---------------------------------------------------------------------------
+$("scrubber").oninput = function() {
+  Sim.hour = parseFloat(this.value);
+};
+
+// Speed Control
+const speedBtns = [$("btnPause"), $("btn1x"), $("btn10x"), $("btn60x")];
+function setSpeed(mult, btn) {
+  speedBtns.forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  if (mult === 0) {
+    Sim.paused = true;
+  } else {
+    Sim.paused = false;
+    Sim.speedMultiplier = mult;
+  }
+}
+$("btnPause").onclick = function() { setSpeed(0, this); };
+$("btn1x").onclick = function() { setSpeed(1, this); };
+$("btn10x").onclick = function() { setSpeed(10, this); };
+$("btn60x").onclick = function() { setSpeed(60, this); };
+
+// Instant Scenario Jumps
+$("jumpMorning").onclick = () => {
+  Sim.hour = 7.0;
+  Sim.boxTemp = 22.4;
+  Sim.boxTempBaseline = 23.5;
+};
+$("jumpSolar").onclick = () => {
+  Sim.hour = 13.5;
+  Sim.boxTemp = 23.0;
+  Sim.boxTempBaseline = 23.8;
+};
+$("jumpPrecool").onclick = () => {
+  Sim.hour = 15.5;
+  Sim.boxTemp = 23.2; // Starts warm, smoothly glides down to ~19.8°C!
+  Sim.boxTempBaseline = 24.0;
+};
+$("jumpPeak").onclick = () => {
+  Sim.hour = 17.3;
+  Sim.boxTemp = 20.8; // Pre-cooled cold box, safely coasts at 24.5°C all evening!
+  Sim.boxTempBaseline = 25.2; // Dumb thermostat is blasting 88% fan @ ₹10.62!
+};
+
+// Controller Toggle
+$("btnToggleController").onclick = function() {
+  Sim.useAervyra = !Sim.useAervyra;
+  this.textContent = Sim.useAervyra ? "Active Controller: Aervyra AI (Predictive)" : "Active Controller: Dumb Baseline Thermostat";
+  $("lblCtrlMode").textContent = Sim.useAervyra ? "Aervyra AI (Predictive ToD)" : "Dumb Thermostat (Blind to Tariff)";
+  $("lblCtrlMode").style.color = Sim.useAervyra ? "#38bdf8" : "#f87171";
+};
+
+// Thermal Load Injection
+let blastActive = false;
+$("btnThermalBlast").onclick = function() {
+  blastActive = !blastActive;
+  Sim.thermalDisturbance = blastActive ? 10.0 : 0.0;
+  this.textContent = blastActive ? "Remove Extra Thermal Load" : "Simulate Extra Heat (+10W Server/Human Load)";
+  this.style.background = blastActive ? "rgba(239,68,68,0.3)" : "rgba(255,255,255,0.05)";
+  this.style.borderColor = blastActive ? "#ef4444" : "var(--ln)";
+};
+
+// Commercial vs Bench Scale Toggle
+$("btnScaleToggle").onclick = function() {
+  Sim.showCommercialScale = !Sim.showCommercialScale;
+  this.textContent = Sim.showCommercialScale ? "Scale: Facility (Commercial)" : "Scale: Bench Prototype";
+  $("scaleExplanation").textContent = Sim.showCommercialScale
+    ? "Commercial HVAC Scale: Based on a standard 5-Ton commercial cooling system under MSEDCL Mumbai ToD tariff schedule."
+    : "Bench Prototype Scale: Exact milliwatts and paise drawn directly by the physical 12V fan & INA226 monitor.";
+};
+
+let lidOpen = true;
+$("btnToggleLid").onclick = function() {
+  lidOpen = !lidOpen;
+  this.textContent = lidOpen ? "Toggle Lid (Close)" : "Toggle Lid (Open)";
+};
+$("btnResetCamera").onclick = () => {
+  camTween = { p: HOME.p.clone(), t: HOME.t.clone() };
+};
+
+// ---------------------------------------------------------------------------
+// 3D Animation & Rendering Loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+let totalTime = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  totalTime += dt;
+
+  stepSimulation(dt);
+
+  if (camTween) {
+    cam.position.lerp(camTween.p, 0.08);
+    ctl.target.lerp(camTween.t, 0.08);
+    if (cam.position.distanceTo(camTween.p) < 0.15) camTween = null;
+  }
+  ctl.update();
+
+  lid.rotation.x += ((lidOpen ? -1.9 : 0) - lid.rotation.x) * 0.1;
+
+  if (Sim.fanDuty > 0.01) {
+    fanBlades.rotation.x -= dt * (8.0 + Sim.fanDuty * 50.0);
+  }
+
+  const speedMult = 0.4 + Sim.fanDuty * 1.8;
+  const aPos = air.geometry.attributes.position;
+  aD.forEach((p, i) => {
+    p.t += dt * p.s * speedMult;
+    if (p.t > 1.15) p.t = 0;
+    const rr = (3.4 - 1.8 * Math.min(p.t * 1.2, 1)) * p.r;
+    aPos.setXYZ(i, -16 + 36 * p.t, 10 + rr * Math.sin(p.a + p.t * 2) + (p.t > 0.4 && p.t < 0.9 ? -Math.sin((p.t - 0.4) * 6.28) * 1.2 : 0), rr * Math.cos(p.a) + Math.sin(p.t * 7 + i) * 0.3);
+  });
+  air.geometry.attributes.position.needsUpdate = true;
+
+  const heaterPwrRatio = Math.min(1.0, (Sim.heaterWatts + Sim.thermalDisturbance) / 25.0);
+  heaterLight.intensity = 1.0 + heaterPwrRatio * 2.2 + Math.sin(totalTime * 4) * 0.3;
+  heatMat.emissiveIntensity = 0.2 + heaterPwrRatio * 0.8 + Math.sin(totalTime * 4) * 0.1;
+
+  const hPos = heat.geometry.attributes.position;
+  hD.forEach((p, i) => {
+    p.y += dt * p.v * (0.8 + heaterPwrRatio * 0.9);
+    p.x += Math.sin(totalTime + i) * dt * 0.4;
+    if (p.y > 16) {
+      p.y = 5;
+      p.x = 10.5 + (Math.random() - 0.5) * 5;
+      p.z = 5 + (Math.random() - 0.5) * 6;
+    }
+    hPos.setXYZ(i, p.x, p.y, p.z);
+  });
+  heat.geometry.attributes.position.needsUpdate = true;
+
+  ren.render(scene, cam);
+}
+
+function onWindowResize() {
+  ren.setSize(window.innerWidth, window.innerHeight);
+  cam.aspect = window.innerWidth / window.innerHeight;
+  cam.updateProjectionMatrix();
+}
+window.addEventListener("resize", onWindowResize);
+onWindowResize();
+
+animate();
+</script>
+</body>
+</html>

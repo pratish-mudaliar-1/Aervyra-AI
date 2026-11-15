@@ -27,7 +27,8 @@ describe("Gate C1: Role Matrix & Navigation Hierarchy", () => {
     expect(viewerAllowed).toContain("evidence");
     expect(viewerAllowed).toContain("replay");
     expect(viewerAllowed).toContain("heatmaps");
-    expect(viewerAllowed).toContain("spatial");
+    // spatial disabled in hardware adaptation per D-R1-05
+    expect(viewerAllowed).not.toContain("spatial");
 
     // Viewer MUST NOT access higher tiers
     expect(viewerAllowed).not.toContain("experiments");

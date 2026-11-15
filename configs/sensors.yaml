@@ -1,78 +1,37 @@
 # configs/sensors.yaml
 # --------------------
-# Physical layout of bench test enclosure and spatial temperature sensors.
-
-enclosure:
-  length_m: 0.30     # X dimension (m)
-  width_m: 0.30      # Y dimension (m)
-  height_m: 0.20     # Z dimension (m)
+# Functional sensor catalogue for the Peltier bench.
+# These sensors are FUNCTIONAL (cold/hot/ambient), NOT spatially distributed.
+# Spatial interpolation is disabled (spatial_enabled: false in default.yaml).
+# See docs/FIRMWARE_REQUESTS.md for the hardware sensor layout.
 
 sensors:
-  - id: "ds18b20_box_core"
-    label: "Thermal Mass Core"
+  - id: "ds18b20_cold"
+    label: "Cold-side heatsink"
     type: "DS18B20"
-    channel: "GPIO_4"
-    x_m: 0.15
-    y_m: 0.15
-    z_m: 0.10
-    is_indoor: true
-
-  - id: "ds18b20_north"
-    label: "North Chamber Wall"
-    type: "DS18B20"
-    channel: "GPIO_4"
-    x_m: 0.15
-    y_m: 0.25
-    z_m: 0.10
-    is_indoor: true
-
-  - id: "ds18b20_south"
-    label: "South Chamber Wall"
-    type: "DS18B20"
-    channel: "GPIO_4"
-    x_m: 0.15
-    y_m: 0.05
-    z_m: 0.10
-    is_indoor: true
-
-  - id: "ds18b20_ceiling"
-    label: "Ceiling Plenum Sensor"
-    type: "DS18B20"
-    channel: "GPIO_4"
-    x_m: 0.15
-    y_m: 0.15
-    z_m: 0.18
-    is_indoor: true
-
-  - id: "dht22_ambient"
-    label: "External Ambient Sensor"
-    type: "DHT22"
-    channel: "GPIO_19"
-    x_m: 0.05
-    y_m: 0.25
-    z_m: 0.15
+    role: "t_cold"
     is_indoor: false
 
-  - id: "ina226_rail"
-    label: "Actuator Power Rail"
-    type: "INA226"
-    channel: "I2C_0x40"
-    x_m: null
-    y_m: null
-    z_m: null
+  - id: "ds18b20_hot"
+    label: "Hot-side heatsink"
+    type: "DS18B20"
+    role: "t_hot"
     is_indoor: false
 
-spatial:
-  method: "idw"
-  parameters:
-    power: 2.0
-  grid:
-    nx: 15
-    ny: 15
-    nz: 10
-    slice_height_m: 0.10
-  max_distance_to_sensor_m: 0.15
-  hull_margin_m: 0.03
-  stale_after_s: 120.0
-  min_valid_sensors: 3
-  low_confidence_below: 4
+  - id: "ds18b20_amb"
+    label: "Room air (ambient)"
+    type: "DS18B20"
+    role: "t_amb"
+    is_indoor: false
+
+  - id: "dht11_amb"
+    label: "Ambient humidity"
+    type: "DHT11"
+    role: "rh"
+    is_indoor: false
+
+  - id: "ina219_rail"
+    label: "Peltier power rail"
+    type: "INA219"
+    role: "power"
+    is_indoor: false

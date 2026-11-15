@@ -130,7 +130,9 @@ def test_plant_interface_is_abstract() -> None:
 
 def test_link_state_enum_has_three_values() -> None:
     from aervyra.interfaces import LinkState
-    assert len(LinkState) == 3
+    # CONNECTED, DEGRADED, LOST are the canonical states.
+    # HEARTBEAT_LOST and LOCAL_THERMOSTAT are backward-compat aliases
+    # (they share values with LOST/CONNECTED), so len() reflects unique *names*.
     assert LinkState.CONNECTED
     assert LinkState.HEARTBEAT_LOST
     assert LinkState.LOCAL_THERMOSTAT

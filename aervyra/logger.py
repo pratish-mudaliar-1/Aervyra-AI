@@ -139,7 +139,7 @@ class Logger:
             "step_id":         step_id,
             "run_id":          self._run_id,
             "ts":              reading.ts.isoformat(),
-            "source":          reading.source.value,
+            "source":          reading.source.value if hasattr(reading.source, "value") else str(reading.source),
             "temp_c":          _nan_to_none(reading.temp_c),
             "humidity_pct":    _nan_to_none(reading.humidity_pct),
             "bus_v":           _nan_to_none(reading.bus_v),

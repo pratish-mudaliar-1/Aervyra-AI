@@ -71,19 +71,27 @@ class SafetyConfig(BaseModel):
     time_to_safe_state_s: float = Field(..., gt=0.0)
 
 
-class Ina226Config(BaseModel):
-    shunt_ohm: Any = Field(..., description="Shunt resistor value [Ω] — must not be TODO")
-    max_bus_v: float = Field(36.0, description="INA226 absolute max bus voltage [V]")
-    max_shunt_mv: float = Field(81.92, description="INA226 max differential [mV]")
+class Ina219Config(BaseModel):
+    max_bus_v: float = Field(26.0, description="INA219 max bus voltage [V]")
+    max_current_a: float = Field(3.2, description="INA219 max current [A]")
+    max_power_w: float = Field(50.0, description="INA219 max power [W]")
+    accuracy_pct: float = Field(1.0, gt=0.0, description="INA219 measurement accuracy [% FSR]")
 
-    @field_validator("shunt_ohm")
-    @classmethod
-    def _shunt_not_todo(cls, v: Any) -> float:
-        if v == _TODO or v is None:
-            raise ValueError(
-                "ina226.shunt_ohm must be filled with the measured shunt value before running"
-            )
-        return float(v)
+
+# Backward compatibility alias for any legacy test referencing Ina226Config
+class Ina226Config(Ina219Config):
+    shunt_ohm: Optional[float] = 0.1
+    max_shunt_mv: Optional[float] = 81.92
+
+    def __init__(self, **data):
+        # Compute max_current_a from shunt params if not explicitly set.
+        # max_current_a = max_shunt_mv / 1000 / shunt_ohm
+        if "max_current_a" not in data:
+            shunt = data.get("shunt_ohm", 0.1)
+            mv = data.get("max_shunt_mv", 81.92)
+            if shunt and shunt > 0:
+                data["max_current_a"] = (mv / 1000.0) / shunt
+        super().__init__(**data)
 
 
 class SensorConfig(BaseModel):
@@ -93,15 +101,26 @@ class SensorConfig(BaseModel):
     )
     ds18b20_min_c: float = Field(-55.0)
     ds18b20_max_c: float = Field(125.0)
-    dht22_min_humidity: float = Field(0.0)
-    dht22_max_humidity: float = Field(100.0)
+    dht11_min_humidity: float = Field(0.0)
+    dht11_max_humidity: float = Field(100.0)
+    rh_null_allowed: bool = Field(True, description="DHT11 humidity can be null")
+    t_hot_warn_c: float = Field(55.0, description="Hot-side warning threshold before hardware 65°C trip")
     max_bad_reads_before_fault: int = Field(3, ge=1)
     max_seq_gap: int = Field(10, ge=1, description="Sequence gaps above this trigger fault")
     max_stale_ts_s: float = Field(120.0, gt=0.0, description="Reading older than this [s] = stale")
 
+    # Compatibility properties for dht22_*
+    @property
+    def dht22_min_humidity(self) -> float:
+        return self.dht11_min_humidity
+
+    @property
+    def dht22_max_humidity(self) -> float:
+        return self.dht11_max_humidity
+
 
 class ModelConfig(BaseModel):
-    # Physical bounds for 1R1C grey-box model
+    # Physical bounds for grey-box model
     r_min: Any = Field(..., description="Min thermal resistance R [K/W]")
     r_max: Any = Field(..., description="Max thermal resistance R [K/W]")
     c_min: Any = Field(..., description="Min thermal capacitance C [J/K]")
@@ -118,7 +137,7 @@ class ModelConfig(BaseModel):
     # Identifiability
     excitation_amplitude_min: float = Field(
         0.3, ge=0.0, le=1.0,
-        description="Minimum PWM amplitude considered adequate excitation"
+        description="Minimum PWM/duty amplitude considered adequate excitation"
     )
 
     @field_validator("r_min", "r_max", "c_min", "c_max", mode="before")
@@ -151,8 +170,6 @@ class LoggingConfig(BaseModel):
 class SimulatorConfig(BaseModel):
     """
     True R, C for the synthetic plant — used in model recovery tests only.
-    These are NEVER used by the model fitter itself; they are ground truth for
-    test assertions.
     """
     true_r: Any = Field(..., description="True thermal resistance [K/W]")
     true_c: Any = Field(..., description="True thermal capacitance [J/K]")
@@ -173,12 +190,40 @@ class SimulatorConfig(BaseModel):
         return float(v)
 
 
+class HttpPlantConfig(BaseModel):
+    device_id: str = Field("peltier_a", description="Unique device ID")
+    base_url: str = Field("http://192.168.0.108/data", description="URL endpoint of ESP32 /data")
+    http_timeout_ms: int = Field(700, ge=100, le=2000, description="HTTP timeout [ms]")
+    poll_interval_s: float = Field(1.0, gt=0.0, description="Target poll interval [s]")
+    reconnect_backoff_s: float = Field(2.0, gt=0.0, description="Initial reconnect backoff [s]")
+    max_backoff_s: float = Field(30.0, gt=0.0, description="Max backoff ceiling [s]")
+
+
+class PollHealthConfig(BaseModel):
+    window_size: int = Field(60, ge=5, description="Samples in health window")
+    degraded_below_pct: float = Field(80.0, ge=1.0, le=100.0)
+    lost_after_s: float = Field(10.0, gt=0.0)
+
+
+class IngestConfig(BaseModel):
+    raw_jsonl_dir: str = Field("data/raw", description="Directory for raw .jsonl telemetry logs")
+    wh_power_crosscheck_tolerance_pct: float = Field(10.0, ge=0.0, description="Crosscheck tolerance between wh and power integration")
+
+
+class FeatureFlagsConfig(BaseModel):
+    spatial_enabled: bool = Field(False, description="Enable spatial 3D interpolator and routes")
+    llm_enabled: bool = Field(False, description="Enable LLM explainer")
+    bms_enabled: bool = Field(False, description="Enable BMS adapter")
+    actuation_enabled: bool = Field(False, description="Enable physical actuation (default: shadow mode)")
+
+
 class SerialConfig(BaseModel):
-    port: str = Field("COM3", description="Serial port name or path (e.g. COM3 or /dev/ttyUSB0)")
-    baud_rate: int = Field(115200, ge=9600, description="Serial baud rate")
-    timeout_s: float = Field(2.0, gt=0.0, description="Read/write timeout [s]")
-    reconnect_interval_s: float = Field(5.0, gt=0.0, description="Interval between reconnection attempts [s]")
-    max_reconnect_attempts: int = Field(3, ge=1, description="Max consecutive reconnection retries")
+    """Legacy SerialConfig kept for backward compatibility with existing tests."""
+    port: str = Field("COM3")
+    baud_rate: int = Field(115200, ge=9600)
+    timeout_s: float = Field(2.0, gt=0.0)
+    reconnect_interval_s: float = Field(5.0, gt=0.0)
+    max_reconnect_attempts: int = Field(3, ge=1)
 
 
 # ---------------------------------------------------------------------------
@@ -194,13 +239,42 @@ class AervyraConfig(BaseModel):
     comfort: ComfortConfig
     safety: SafetyConfig
     sensor: SensorConfig
-    ina226: Ina226Config
+    ina219: Ina219Config
     model: ModelConfig
     optimiser: OptimiserConfig
     mv: MvConfig
     logging: LoggingConfig
     simulator: SimulatorConfig
+
+    # Hardware adaptation additions
+    http_plant: Optional[HttpPlantConfig] = None
+    poll_health: PollHealthConfig = Field(default_factory=PollHealthConfig)
+    ingest: IngestConfig = Field(default_factory=IngestConfig)
+    feature_flags: FeatureFlagsConfig = Field(default_factory=FeatureFlagsConfig)
+
+    # Legacy fields supported as optional
     serial: Optional[SerialConfig] = None
+    ina226: Optional[Ina226Config] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _handle_legacy_aliases(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # If ina226 present but not ina219, map it
+            if "ina226" in data and "ina219" not in data:
+                ina226_data = data["ina226"]
+                if isinstance(ina226_data, dict):
+                    data["ina219"] = {
+                        "max_bus_v": ina226_data.get("max_bus_v", 26.0),
+                        "max_current_a": 3.2,
+                        "max_power_w": 50.0,
+                        "accuracy_pct": 1.0,
+                    }
+        return data
+
+    @property
+    def actuation_enabled(self) -> bool:
+        return self.feature_flags.actuation_enabled
 
 
 # ---------------------------------------------------------------------------

@@ -19,7 +19,8 @@ export const NAV_ROUTES: NavRoute[] = [
   { id: "replay", label: "Replay Scrubber", minRole: "viewer" },
   { id: "experiments", label: "Experiments", minRole: "operator" },
   { id: "heatmaps", label: "Heatmaps", minRole: "viewer" },
-  { id: "spatial", label: "Spatial 3D", minRole: "viewer" },
+  // Spatial 3D disabled in hardware adaptation (sensors are functional, not spatial)
+  // { id: "spatial", label: "Spatial 3D", minRole: "viewer" },
   { id: "import", label: "Data Import", minRole: "engineer" },
   { id: "users", label: "User Accounts", minRole: "admin" },
   { id: "audit", label: "Audit Log", minRole: "admin" },

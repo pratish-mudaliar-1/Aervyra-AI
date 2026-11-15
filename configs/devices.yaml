@@ -1,0 +1,26 @@
+# configs/devices.yaml
+# --------------------
+# ESP32 device registry.
+# Add a second device here when the second bench unit is attached.
+# device_id must be unique and stable — it appears in every Reading and DB row.
+# base_url: endpoint of the ESP32 (e.g. http://192.168.0.108/data). Never hardcode IPs in code.
+
+devices:
+  - device_id: "peltier_a"
+    label: "Peltier bench — unit A"
+    base_url: "http://192.168.0.108/data"
+    enabled: true
+    http_timeout_ms: 700
+    poll_interval_s: 1.0
+    reconnect_backoff_s: 2.0
+    max_backoff_s: 30.0
+
+  # Placeholder for second unit:
+  # - device_id: "peltier_b"
+  #   label: "Peltier bench — unit B"
+  #   base_url: "http://192.168.0.109/data"
+  #   enabled: false
+  #   http_timeout_ms: 700
+  #   poll_interval_s: 1.0
+  #   reconnect_backoff_s: 2.0
+  #   max_backoff_s: 30.0

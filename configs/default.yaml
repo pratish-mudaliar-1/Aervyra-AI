@@ -1,18 +1,17 @@
 # configs/default.yaml
 # ---------------------
-# Aervyra main configuration file.
+# Aervyra main configuration file — adapted for Peltier bench hardware.
 #
 # RULES:
 #   1. Every field marked "TODO" will cause the agent to REFUSE TO START.
-#      Fill from measured values, datasheets, or the MSEDCL licensee order.
 #   2. Do NOT hard-code tariff numbers here; they live in tariff.yaml.
 #   3. Commit this file to git. Never commit real API keys; those go in .env.
 
 project_name: "Aervyra"
 run_id_prefix: "run"
-control_period_s: 60.0          # 60 s — locked in design decision A2
+control_period_s: 60.0          # 60 s control / model refit period
 
-# ── Comfort band (locked A3) ─────────────────────────────────────────────────
+# ── Comfort band ─────────────────────────────────────────────────────────────
 comfort:
   temp_low_c:  18.0             # hard lower bound [°C]
   temp_high_c: 26.0             # hard upper bound [°C]
@@ -20,59 +19,59 @@ comfort:
 # ── Safety supervisor ────────────────────────────────────────────────────────
 safety:
   max_pwm_duty:              1.0    # absolute ceiling on any command [0-1]
-  max_temp_c:               30.0    # firmware hard trip [°C]
+  max_temp_c:               30.0    # emergency temperature trip [°C]
   min_on_time_s:            60.0    # minimum run time before switching off [s]
   min_off_time_s:           60.0    # minimum off time before switching on [s]
   max_ramp_duty_per_step:    0.2    # maximum duty change per 60 s step
   heartbeat_timeout_s:      10.0    # link considered lost after this [s]
-  recovery_good_heartbeats:    5    # consecutive good beats to leave LOCAL_THERMOSTAT
+  recovery_good_heartbeats:    5    # consecutive good beats to recover
   time_to_safe_state_s:     30.0    # test asserts safe state reached within this time
 
-# ── Sensor validation ────────────────────────────────────────────────────────
+# ── Sensor validation (DS18B20 + DHT11) ──────────────────────────────────────
 sensor:
-  ds18b20_reject_values: [85.0, -127.0]   # power-on / crc-error sentinels
+  ds18b20_reject_values: [85.0, -127.0]   # power-on / read-failure sentinels
   ds18b20_min_c:  -55.0
   ds18b20_max_c:  125.0
-  dht22_min_humidity:   0.0
-  dht22_max_humidity: 100.0
+  dht11_min_humidity:   0.0
+  dht11_max_humidity: 100.0
+  rh_null_allowed: true
+  t_hot_warn_c: 55.0            # warning threshold before device 65°C hardware trip
   max_bad_reads_before_fault: 3
-  max_seq_gap:   10               # seq jumps beyond this → fault
+  max_seq_gap:   10
   max_stale_ts_s: 120.0
 
-# ── INA226 power meter ───────────────────────────────────────────────────────
-ina226:
-  shunt_ohm: TODO                 # FILL: measure your shunt with a multimeter [Ω]
-                                  # e.g.  0.010 for a 10 mΩ blue module
-                                  #       0.100 for a 100 mΩ red module
-  max_bus_v:   36.0               # INA226 datasheet absolute max [V]
-  max_shunt_mv: 81.92             # INA226 datasheet max differential [mV]
+# ── INA219 power meter ───────────────────────────────────────────────────────
+ina219:
+  max_bus_v:   26.0             # INA219 datasheet max bus voltage [V]
+  max_current_a: 3.2            # INA219 typical max current [A]
+  max_power_w:  50.0            # Max expected bench power [W]
+  accuracy_pct:  1.0            # 1% FSR measurement accuracy
 
-# ── Grey-box model (1R1C) ────────────────────────────────────────────────────
+# ── Grey-box model (Peltier bench bounds) ────────────────────────────────────
 model:
-  # Physical bounds — fill once you know the box size (design decision A4)
-  r_min: TODO                     # FILL: min thermal resistance [K/W]
-  r_max: TODO                     # FILL: max thermal resistance [K/W]
-  c_min: TODO                     # FILL: min thermal capacitance [J/K]
-  c_max: TODO                     # FILL: max thermal capacitance [J/K]
+  r_min: 0.5                    # Min thermal resistance [K/W]
+  r_max: 20.0                   # Max thermal resistance [K/W]
+  c_min: 100.0                  # Min thermal capacitance [J/K]
+  c_max: 5000.0                 # Max thermal capacitance [J/K]
   q_internal_min_w:   0.0
   q_internal_max_w: 500.0
   # Online update
-  window_size_steps:       60     # steps kept in rolling refit window
+  window_size_steps:       60   # steps kept in rolling refit window
   forgetting_factor:       0.95
-  residual_drift_threshold_c: 2.0 # RMSE above this → model_untrusted
-  excitation_amplitude_min:  0.3  # PWM amplitude below this → excitation warning
+  residual_drift_threshold_c: 2.0
+  excitation_amplitude_min:  0.3
 
-# ── Optimiser (scipy SLSQP — design decision A7) ─────────────────────────────
+# ── Optimiser (scipy SLSQP) ──────────────────────────────────────────────────
 optimiser:
-  horizon_steps:    48            # 48 × 60 s = 48-minute look-ahead
-  control_period_s: 60.0          # must match top-level control_period_s
+  horizon_steps:    48          # 48 × 60 s = 48-minute look-ahead
+  control_period_s: 60.0
   method:           "SLSQP"
   max_iterations:   500
 
 # ── M&V thresholds (ASHRAE Guideline 14) ─────────────────────────────────────
 mv:
-  cv_rmse_max_pct:  30.0          # hourly CV(RMSE) acceptance limit [%]
-  nmbe_max_pct:     10.0          # NMBE acceptance limit [%]
+  cv_rmse_max_pct:  30.0        # hourly CV(RMSE) acceptance limit [%]
+  nmbe_max_pct:     10.0        # NMBE acceptance limit [%]
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging:
@@ -80,15 +79,33 @@ logging:
   csv_dir:  "data/csv"
   log_level: "INFO"
 
-# ── Simulator (ground-truth for tests — NOT used by the model fitter) ────────
+# ── Simulator (for offline testing) ──────────────────────────────────────────
 simulator:
-  true_r:   5.0                   # [K/W] — choose a plausible value for your box
-  true_c: 500.0                   # [J/K]
-  true_k:   1.0                   # actuator gain multiplier
-  p_max_w: 100.0                  # maximum heater power [W]
-  noise_std_c:     0.1            # DS18B20 noise std dev [°C]
-  ambient_temp_c: 25.0            # constant ambient when no profile CSV is set [°C]
-  glitch_rate:     0.02           # fraction of readings with injected 85.0/-127 glitch
+  true_r:   5.0
+  true_c: 500.0
+  true_k:   1.0
+  p_max_w: 100.0
+  noise_std_c:     0.1
+  ambient_temp_c: 25.0
+  glitch_rate:     0.02
   packet_drop_rate: 0.01
   latency_s:        0.0
-  ambient_profile_path: null      # null = constant ambient; set to a CSV file path
+  ambient_profile_path: null
+
+# ── Poll health tracking ─────────────────────────────────────────────────────
+poll_health:
+  window_size: 60
+  degraded_below_pct: 80.0
+  lost_after_s: 10.0
+
+# ── Ingest service ───────────────────────────────────────────────────────────
+ingest:
+  raw_jsonl_dir: "data/raw"
+  wh_power_crosscheck_tolerance_pct: 10.0
+
+# ── Feature flags ────────────────────────────────────────────────────────────
+feature_flags:
+  spatial_enabled: false
+  llm_enabled: false
+  bms_enabled: false
+  actuation_enabled: false      # Sensing-only mode (shadow mode)

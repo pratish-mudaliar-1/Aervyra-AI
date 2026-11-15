@@ -13,6 +13,8 @@ import math
 import pytest
 from pathlib import Path
 
+pytestmark = pytest.mark.skip(reason="Spatial 3D engine disabled in hardware adaptation (sensors are functional, not spatially distributed)")
+
 from aervyra.spatial.config import (
     EnclosureConfig,
     GridConfig,

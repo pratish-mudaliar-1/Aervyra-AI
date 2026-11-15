@@ -133,8 +133,52 @@ CREATE TABLE IF NOT EXISTS experiment_tokens (
     created_by      TEXT NOT NULL,
     used            INTEGER NOT NULL DEFAULT 0
 );
-"""
 
+-- Readings v2 table for Peltier bench telemetry (R1/R2)
+CREATE TABLE IF NOT EXISTS readings_v2 (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id           TEXT NOT NULL,
+    segment_id          TEXT NOT NULL,
+    source              TEXT NOT NULL CHECK(source IN ('hardware', 'simulator')),
+    ts                  TEXT NOT NULL,
+    ts_host_request     TEXT NOT NULL,
+    ts_host_response    TEXT NOT NULL,
+    poll_latency_ms     REAL NOT NULL,
+    up                  INTEGER NOT NULL,
+    t_cold              REAL,
+    t_hot               REAL,
+    t_amb               REAL,
+    rh                  REAL,
+    rh_age_s            REAL,
+    v                   REAL,
+    i                   REAL,
+    p                   REAL,
+    wh                  REAL,
+    wh_delta_corrected  REAL,
+    duty                INTEGER,
+    mode                INTEGER,
+    on_flag             INTEGER,
+    fault               INTEGER,
+    fault_name          TEXT,
+    rpm                 INTEGER,
+    delta_t             REAL,
+    cost_rs             REAL,
+    valid_t_cold        INTEGER,
+    valid_t_hot         INTEGER,
+    valid_t_amb         INTEGER,
+    valid_rh            INTEGER,
+    valid_v             INTEGER,
+    valid_i             INTEGER,
+    valid_p             INTEGER,
+    valid_fault         INTEGER,
+    valid_up            INTEGER,
+    is_stale            INTEGER NOT NULL DEFAULT 0,
+    rejection_reasons   TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE INDEX IF NOT EXISTS idx_readings_v2_device_ts ON readings_v2 (device_id, ts);
+CREATE INDEX IF NOT EXISTS idx_readings_v2_segment ON readings_v2 (segment_id);
+"""
 
 
 def get_db_connection(
@@ -150,7 +194,6 @@ def get_db_connection(
         path.parent.mkdir(parents=True, exist_ok=True)
 
     if read_only:
-        # Open in read-only mode using SQLite URI
         conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, check_same_thread=False)
     else:
         conn = sqlite3.connect(str(path), check_same_thread=False)
