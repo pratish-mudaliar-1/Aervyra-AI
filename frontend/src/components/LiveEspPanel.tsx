@@ -23,6 +23,8 @@ export const LiveEspPanel: React.FC = () => {
   const [data, setData] = useState<EspTelemetry | null>(null);
   const [sliderDuty, setSliderDuty] = useState(50);
   const [autoMpc, setAutoMpc] = useState(false);
+  const [demoHour, setDemoHour] = useState<number | null>(null);
+  const [mpcReason, setMpcReason] = useState("");
 
   const pollEsp = async (targetIp: string) => {
     try {
@@ -33,6 +35,8 @@ export const LiveEspPanel: React.FC = () => {
       if (mpcRes && mpcRes.ok) {
         const mj = await mpcRes.json();
         setAutoMpc(Boolean(mj.enabled));
+        setDemoHour(mj.demo_hour ?? null);
+        if (mj.last_decision?.reason) setMpcReason(String(mj.last_decision.reason));
       }
       if (!res.ok) {
         setOnline(false);
@@ -56,6 +60,17 @@ export const LiveEspPanel: React.FC = () => {
     if (res && res.ok) {
       const mj = await res.json();
       setAutoMpc(Boolean(mj.enabled));
+      if (mj.last_decision?.reason) setMpcReason(String(mj.last_decision.reason));
+    }
+  };
+
+  const setDemoClock = async (hr: number) => {
+    const res = await fetch(`/system/esp/auto-mpc?enabled=true&demo_hour=${hr}`, { credentials: "include" }).catch(() => null);
+    if (res && res.ok) {
+      const mj = await res.json();
+      setAutoMpc(Boolean(mj.enabled));
+      setDemoHour(mj.demo_hour ?? null);
+      if (mj.last_decision?.reason) setMpcReason(String(mj.last_decision.reason));
     }
   };
 
@@ -182,8 +197,47 @@ export const LiveEspPanel: React.FC = () => {
             cursor: "pointer",
           }}
         >
-          {autoMpc ? "AUTO-MPC: ON (60s ToD)" : "AUTO-MPC: OFF"}
+          {autoMpc ? "AUTO-MPC: ON" : "AUTO-MPC: OFF"}
         </button>
+
+        <button
+          onClick={() => setDemoClock(15.5)}
+          style={{
+            padding: "7px 10px",
+            borderRadius: 6,
+            border: `1px solid ${demoHour === 15.5 ? "#38bdf8" : "#334155"}`,
+            background: demoHour === 15.5 ? "rgba(56, 189, 248, 0.2)" : "#1e293b",
+            color: "#38bdf8",
+            fontWeight: 700,
+            fontSize: 11,
+            cursor: "pointer",
+          }}
+        >
+          Demo 15:30 Solar
+        </button>
+        <button
+          onClick={() => setDemoClock(19.5)}
+          style={{
+            padding: "7px 10px",
+            borderRadius: 6,
+            border: `1px solid ${demoHour === 19.5 ? "#f97316" : "#334155"}`,
+            background: demoHour === 19.5 ? "rgba(249, 115, 22, 0.2)" : "#1e293b",
+            color: "#fb923c",
+            fontWeight: 700,
+            fontSize: 11,
+            cursor: "pointer",
+          }}
+        >
+          Demo 19:30 Peak
+        </button>
+        {demoHour !== null && (
+          <button
+            onClick={() => setDemoClock(-1)}
+            style={{ padding: "7px 9px", borderRadius: 6, border: "1px solid #475569", background: "#0f172a", color: "#94a3b8", fontSize: 11, cursor: "pointer" }}
+          >
+            Real Clock
+          </button>
+        )}
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", background: "#0b1324", padding: "5px 10px", borderRadius: 8, border: "1px solid #1e293b" }}>
           <span className="mono" style={{ fontSize: 11, color: "#94a3b8" }}>Manual PWM:</span>
@@ -207,6 +261,11 @@ export const LiveEspPanel: React.FC = () => {
           </button>
         </div>
       </div>
+      {autoMpc && mpcReason && (
+        <div className="mono" style={{ marginTop: 8, fontSize: 11, color: "#34d399" }}>
+          MPC Decision: {mpcReason}
+        </div>
+      )}
     </div>
   );
 };

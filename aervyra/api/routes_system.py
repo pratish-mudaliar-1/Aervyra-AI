@@ -205,7 +205,9 @@ send_esp_cmd._required_role = "viewer"  # type: ignore[attr-defined]
 
 _AUTO_MPC_ENABLED = False
 _AUTO_MPC_TASK: Any = None
-_AUTO_MPC_LAST_DECISION: dict[str, Any] = {"mode": "off", "reason": "Auto-MPC idle", "rate": 8.5}
+_AUTO_MPC_DEMO_HOUR: float | None = None
+_AUTO_MPC_FORCE_EVAL = False
+_AUTO_MPC_LAST_DECISION: dict[str, Any] = {"mode": "off", "reason": "Auto-MPC idle", "rate": 8.5, "demo_hour": None}
 
 
 async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
@@ -214,7 +216,7 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
     import urllib.request as _urlreq
     from aervyra.tariff import load_tariff
 
-    global _AUTO_MPC_ENABLED, _AUTO_MPC_LAST_DECISION
+    global _AUTO_MPC_ENABLED, _AUTO_MPC_LAST_DECISION, _AUTO_MPC_FORCE_EVAL
     try:
         tariff = load_tariff("configs/tariff.yaml")
     except Exception:
@@ -228,9 +230,16 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
             with _urlreq.urlopen(f"http://{_LAST_GOOD_ESP_IP}/data", timeout=1.0) as resp:
                 d = _json.loads(resp.read().decode("utf-8"))
 
-            rate = tariff.price_at(now_s) if tariff else 8.5
+            eff_dt = now_s.astimezone()
+            if _AUTO_MPC_DEMO_HOUR is not None:
+                h_int = int(_AUTO_MPC_DEMO_HOUR) % 24
+                m_int = int((_AUTO_MPC_DEMO_HOUR - int(_AUTO_MPC_DEMO_HOUR)) * 60)
+                eff_dt = eff_dt.replace(hour=h_int, minute=m_int, second=0, microsecond=0)
+
+            rate = tariff.price_at(eff_dt) if tariff else 8.5
             p_w = float(d.get("p", 0.0))
             t_box = float(d.get("t_box", d.get("t_cold", 28.0)))
+            t_amb = float(d.get("t_amb", 30.0))
             fault = int(d.get("fault", 0))
 
             # Log real 1 Hz hardware reading to data/aervyra.db
@@ -256,20 +265,33 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
             conn.commit()
             conn.close()
 
-            # Every 60s, choose ToD-optimal mode (FULL vs COAST)
-            if mono - last_mpc_ts >= 60.0 and fault == 0:
+            # Evaluate every 60s or immediately when demo_hour changes
+            if (_AUTO_MPC_FORCE_EVAL or (mono - last_mpc_ts >= 60.0)) and fault == 0:
                 last_mpc_ts = mono
-                hr = now_s.astimezone().hour
-                if 17 <= hr < 24 and t_box <= 26.5:
-                    target_mode, reason = "coast", f"Peak ToD ({hr}:00, Rs {rate:.2f}/kWh): coasting to save cost"
-                elif t_box > 26.0 or (9 <= hr < 17) or (0 <= hr < 6):
-                    target_mode, reason = "full", f"Pre-cool / Comfort ({hr}:00, Rs {rate:.2f}/kWh): FULL cooling"
+                _AUTO_MPC_FORCE_EVAL = False
+                hr = eff_dt.hour + eff_dt.minute / 60.0
+                if 17.0 <= hr < 24.0:
+                    if t_box >= t_amb - 0.5 or t_box > 28.0:
+                        target_mode = "full"
+                        reason = f"Comfort override ({eff_dt.strftime('%H:%M')}, t_box={t_box:.1f}C near ambient): FULL"
+                    else:
+                        target_mode = "coast"
+                        reason = f"Peak ToD ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): COAST 35% (saving)"
+                elif (9.0 <= hr < 17.0) or (0.0 <= hr < 6.0) or t_box > 26.0:
+                    target_mode = "full"
+                    reason = f"Solar/Pre-Cool ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): FULL 100%"
                 else:
-                    target_mode, reason = "coast", f"Comfort hold ({hr}:00, Rs {rate:.2f}/kWh): COAST 35%"
+                    target_mode = "coast"
+                    reason = f"Comfort hold ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): COAST 35%"
 
                 with _urlreq.urlopen(f"http://{_LAST_GOOD_ESP_IP}/cmd?mode={target_mode}", timeout=1.0) as r:
                     r.read()
-                _AUTO_MPC_LAST_DECISION = {"mode": target_mode, "reason": reason, "rate": rate}
+                _AUTO_MPC_LAST_DECISION = {
+                    "mode": target_mode,
+                    "reason": reason,
+                    "rate": rate,
+                    "demo_hour": _AUTO_MPC_DEMO_HOUR,
+                }
         except Exception:
             pass
         await asyncio.sleep(1.0)
@@ -279,15 +301,24 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
     "/esp/auto-mpc",
     dependencies=[Depends(require_role("viewer"))],
 )
-async def toggle_auto_mpc(enabled: bool | None = None) -> dict[str, Any]:
+async def toggle_auto_mpc(enabled: bool | None = None, demo_hour: float | None = None) -> dict[str, Any]:
     import asyncio
 
-    global _AUTO_MPC_ENABLED, _AUTO_MPC_TASK
+    global _AUTO_MPC_ENABLED, _AUTO_MPC_TASK, _AUTO_MPC_DEMO_HOUR, _AUTO_MPC_FORCE_EVAL
+    if demo_hour is not None:
+        _AUTO_MPC_DEMO_HOUR = None if demo_hour < 0 else demo_hour
+        _AUTO_MPC_FORCE_EVAL = True
     if enabled is not None:
         _AUTO_MPC_ENABLED = enabled
-        if enabled and (_AUTO_MPC_TASK is None or _AUTO_MPC_TASK.done()):
-            _AUTO_MPC_TASK = asyncio.create_task(_auto_mpc_worker())
-    return {"enabled": _AUTO_MPC_ENABLED, "last_decision": _AUTO_MPC_LAST_DECISION}
+        if enabled:
+            _AUTO_MPC_FORCE_EVAL = True
+            if _AUTO_MPC_TASK is None or _AUTO_MPC_TASK.done():
+                _AUTO_MPC_TASK = asyncio.create_task(_auto_mpc_worker())
+    return {
+        "enabled": _AUTO_MPC_ENABLED,
+        "demo_hour": _AUTO_MPC_DEMO_HOUR,
+        "last_decision": _AUTO_MPC_LAST_DECISION,
+    }
 
 
 toggle_auto_mpc._required_role = "viewer"  # type: ignore[attr-defined]
