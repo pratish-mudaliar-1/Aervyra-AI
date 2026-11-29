@@ -24,6 +24,7 @@ export const LiveEspPanel: React.FC = () => {
   const [sliderDuty, setSliderDuty] = useState(50);
   const [autoMpc, setAutoMpc] = useState(false);
   const [demoHour, setDemoHour] = useState<number | null>(null);
+  const [mpcEnv, setMpcEnv] = useState<"indoor" | "outdoor">("indoor");
   const [mpcReason, setMpcReason] = useState("");
 
   const pollEsp = async (targetIp: string) => {
@@ -36,6 +37,7 @@ export const LiveEspPanel: React.FC = () => {
         const mj = await mpcRes.json();
         setAutoMpc(Boolean(mj.enabled));
         setDemoHour(mj.demo_hour ?? null);
+        if (mj.env === "indoor" || mj.env === "outdoor") setMpcEnv(mj.env);
         if (mj.last_decision?.reason) setMpcReason(String(mj.last_decision.reason));
       }
       if (!res.ok) {
@@ -70,6 +72,16 @@ export const LiveEspPanel: React.FC = () => {
       const mj = await res.json();
       setAutoMpc(Boolean(mj.enabled));
       setDemoHour(mj.demo_hour ?? null);
+      if (mj.env === "indoor" || mj.env === "outdoor") setMpcEnv(mj.env);
+      if (mj.last_decision?.reason) setMpcReason(String(mj.last_decision.reason));
+    }
+  };
+
+  const toggleMpcEnv = async (nextEnv: "indoor" | "outdoor") => {
+    const res = await fetch(`/system/esp/auto-mpc?env=${nextEnv}`, { credentials: "include" }).catch(() => null);
+    if (res && res.ok) {
+      const mj = await res.json();
+      if (mj.env === "indoor" || mj.env === "outdoor") setMpcEnv(mj.env);
       if (mj.last_decision?.reason) setMpcReason(String(mj.last_decision.reason));
     }
   };
@@ -238,6 +250,37 @@ export const LiveEspPanel: React.FC = () => {
             Real Clock
           </button>
         )}
+
+        <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", border: "1px solid #334155" }}>
+          <button
+            onClick={() => toggleMpcEnv("indoor")}
+            style={{
+              padding: "7px 9px",
+              border: 0,
+              background: mpcEnv === "indoor" ? "#0284c7" : "#0f172a",
+              color: mpcEnv === "indoor" ? "#fff" : "#94a3b8",
+              fontWeight: 700,
+              fontSize: 11,
+              cursor: "pointer",
+            }}
+          >
+            Indoor
+          </button>
+          <button
+            onClick={() => toggleMpcEnv("outdoor")}
+            style={{
+              padding: "7px 9px",
+              border: 0,
+              background: mpcEnv === "outdoor" ? "#d97706" : "#0f172a",
+              color: mpcEnv === "outdoor" ? "#fff" : "#94a3b8",
+              fontWeight: 700,
+              fontSize: 11,
+              cursor: "pointer",
+            }}
+          >
+            Outdoor
+          </button>
+        </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", background: "#0b1324", padding: "5px 10px", borderRadius: 8, border: "1px solid #1e293b" }}>
           <span className="mono" style={{ fontSize: 11, color: "#94a3b8" }}>Manual PWM:</span>

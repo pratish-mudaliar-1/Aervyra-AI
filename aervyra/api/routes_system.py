@@ -206,9 +206,10 @@ send_esp_cmd._required_role = "viewer"  # type: ignore[attr-defined]
 _AUTO_MPC_ENABLED = False
 _AUTO_MPC_TASK: Any = None
 _AUTO_MPC_DEMO_HOUR: float | None = None
+_AUTO_MPC_ENV = "indoor"
 _AUTO_MPC_FORCE_EVAL = False
 _PEAK_OVERRIDE_ACTIVE = False
-_AUTO_MPC_LAST_DECISION: dict[str, Any] = {"mode": "off", "reason": "Auto-MPC idle", "rate": 8.5, "demo_hour": None}
+_AUTO_MPC_LAST_DECISION: dict[str, Any] = {"mode": "off", "reason": "Auto-MPC idle", "rate": 8.5, "demo_hour": None, "env": "indoor"}
 
 
 async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
@@ -272,8 +273,12 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
                 _AUTO_MPC_FORCE_EVAL = False
                 hr = eff_dt.hour + eff_dt.minute / 60.0
                 if 17.0 <= hr < 24.0:
-                    high_trip = min(28.0, t_amb - 0.5)
-                    low_release = min(26.5, t_amb - 2.0)
+                    if _AUTO_MPC_ENV == "outdoor":
+                        high_trip = t_amb - 1.5
+                        low_release = t_amb - 3.0
+                    else:
+                        high_trip = min(28.0, t_amb - 0.5)
+                        low_release = min(26.5, t_amb - 2.0)
                     if not _PEAK_OVERRIDE_ACTIVE and t_box >= high_trip:
                         _PEAK_OVERRIDE_ACTIVE = True
                     elif _PEAK_OVERRIDE_ACTIVE and t_box <= low_release:
@@ -281,18 +286,18 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
 
                     if _PEAK_OVERRIDE_ACTIVE:
                         target_mode = "full"
-                        reason = f"Peak comfort recovery ({eff_dt.strftime('%H:%M')}, cooling to {low_release:.1f}C): FULL"
+                        reason = f"[{_AUTO_MPC_ENV.upper()}] Peak recovery ({eff_dt.strftime('%H:%M')}, cooling to {low_release:.1f}C): FULL"
                     else:
                         target_mode = "coast"
-                        reason = f"Peak ToD ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh, trip {high_trip:.1f}C): COAST 35%"
-                elif (9.0 <= hr < 17.0) or (0.0 <= hr < 6.0) or t_box > 26.0:
+                        reason = f"[{_AUTO_MPC_ENV.upper()}] Peak ToD ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh, trip {high_trip:.1f}C): COAST 35%"
+                elif (9.0 <= hr < 17.0) or (0.0 <= hr < 6.0) or t_box > (t_amb - 2.5 if _AUTO_MPC_ENV == "outdoor" else 26.0):
                     _PEAK_OVERRIDE_ACTIVE = False
                     target_mode = "full"
-                    reason = f"Solar/Pre-Cool ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): FULL 100%"
+                    reason = f"[{_AUTO_MPC_ENV.upper()}] Solar/Pre-Cool ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): FULL 100%"
                 else:
                     _PEAK_OVERRIDE_ACTIVE = False
                     target_mode = "coast"
-                    reason = f"Comfort hold ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): COAST 35%"
+                    reason = f"[{_AUTO_MPC_ENV.upper()}] Comfort hold ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): COAST 35%"
 
                 with _urlreq.urlopen(f"http://{_LAST_GOOD_ESP_IP}/cmd?mode={target_mode}", timeout=1.0) as r:
                     r.read()
@@ -301,6 +306,7 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
                     "reason": reason,
                     "rate": rate,
                     "demo_hour": _AUTO_MPC_DEMO_HOUR,
+                    "env": _AUTO_MPC_ENV,
                 }
         except Exception:
             pass
@@ -311,10 +317,18 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
     "/esp/auto-mpc",
     dependencies=[Depends(require_role("viewer"))],
 )
-async def toggle_auto_mpc(enabled: bool | None = None, demo_hour: float | None = None) -> dict[str, Any]:
+async def toggle_auto_mpc(
+    enabled: bool | None = None,
+    demo_hour: float | None = None,
+    env: str | None = None,
+) -> dict[str, Any]:
     import asyncio
 
-    global _AUTO_MPC_ENABLED, _AUTO_MPC_TASK, _AUTO_MPC_DEMO_HOUR, _AUTO_MPC_FORCE_EVAL
+    global _AUTO_MPC_ENABLED, _AUTO_MPC_TASK, _AUTO_MPC_DEMO_HOUR, _AUTO_MPC_ENV, _AUTO_MPC_FORCE_EVAL, _PEAK_OVERRIDE_ACTIVE
+    if env is not None and env.lower() in ("indoor", "outdoor"):
+        _AUTO_MPC_ENV = env.lower()
+        _PEAK_OVERRIDE_ACTIVE = False
+        _AUTO_MPC_FORCE_EVAL = True
     if demo_hour is not None:
         _AUTO_MPC_DEMO_HOUR = None if demo_hour < 0 else demo_hour
         _AUTO_MPC_FORCE_EVAL = True
@@ -327,6 +341,7 @@ async def toggle_auto_mpc(enabled: bool | None = None, demo_hour: float | None =
     return {
         "enabled": _AUTO_MPC_ENABLED,
         "demo_hour": _AUTO_MPC_DEMO_HOUR,
+        "env": _AUTO_MPC_ENV,
         "last_decision": _AUTO_MPC_LAST_DECISION,
     }
 
