@@ -207,6 +207,7 @@ _AUTO_MPC_ENABLED = False
 _AUTO_MPC_TASK: Any = None
 _AUTO_MPC_DEMO_HOUR: float | None = None
 _AUTO_MPC_FORCE_EVAL = False
+_PEAK_OVERRIDE_ACTIVE = False
 _AUTO_MPC_LAST_DECISION: dict[str, Any] = {"mode": "off", "reason": "Auto-MPC idle", "rate": 8.5, "demo_hour": None}
 
 
@@ -216,7 +217,7 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
     import urllib.request as _urlreq
     from aervyra.tariff import load_tariff
 
-    global _AUTO_MPC_ENABLED, _AUTO_MPC_LAST_DECISION, _AUTO_MPC_FORCE_EVAL
+    global _AUTO_MPC_ENABLED, _AUTO_MPC_LAST_DECISION, _AUTO_MPC_FORCE_EVAL, _PEAK_OVERRIDE_ACTIVE
     try:
         tariff = load_tariff("configs/tariff.yaml")
     except Exception:
@@ -271,16 +272,25 @@ async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
                 _AUTO_MPC_FORCE_EVAL = False
                 hr = eff_dt.hour + eff_dt.minute / 60.0
                 if 17.0 <= hr < 24.0:
-                    if t_box >= t_amb - 0.5 or t_box > 28.0:
+                    high_trip = min(28.0, t_amb - 0.5)
+                    low_release = min(26.5, t_amb - 2.0)
+                    if not _PEAK_OVERRIDE_ACTIVE and t_box >= high_trip:
+                        _PEAK_OVERRIDE_ACTIVE = True
+                    elif _PEAK_OVERRIDE_ACTIVE and t_box <= low_release:
+                        _PEAK_OVERRIDE_ACTIVE = False
+
+                    if _PEAK_OVERRIDE_ACTIVE:
                         target_mode = "full"
-                        reason = f"Comfort override ({eff_dt.strftime('%H:%M')}, t_box={t_box:.1f}C near ambient): FULL"
+                        reason = f"Peak comfort recovery ({eff_dt.strftime('%H:%M')}, cooling to {low_release:.1f}C): FULL"
                     else:
                         target_mode = "coast"
-                        reason = f"Peak ToD ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): COAST 35% (saving)"
+                        reason = f"Peak ToD ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh, trip {high_trip:.1f}C): COAST 35%"
                 elif (9.0 <= hr < 17.0) or (0.0 <= hr < 6.0) or t_box > 26.0:
+                    _PEAK_OVERRIDE_ACTIVE = False
                     target_mode = "full"
                     reason = f"Solar/Pre-Cool ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): FULL 100%"
                 else:
+                    _PEAK_OVERRIDE_ACTIVE = False
                     target_mode = "coast"
                     reason = f"Comfort hold ({eff_dt.strftime('%H:%M')}, Rs {rate:.2f}/kWh): COAST 35%"
 
