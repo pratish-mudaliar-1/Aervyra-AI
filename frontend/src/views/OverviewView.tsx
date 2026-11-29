@@ -13,8 +13,23 @@ export const OverviewView: React.FC = () => {
   const [modelParams, setModelParams] = useState<ModelParams | null>(null);
   const [tariff, setTariff] = useState<TariffResponse | null>(null);
   const [latestCycle, setLatestCycle] = useState<Record<string, unknown> | null>(null);
+  const [liveEsp, setLiveEsp] = useState<Record<string, number> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchLive = async () => {
+      try {
+        const res = await fetch("/system/esp/data?ip=auto", { credentials: "include" });
+        if (!res.ok) return;
+        const j = await res.json();
+        if (j.online && j.data) setLiveEsp(j.data as Record<string, number>);
+      } catch {}
+    };
+    fetchLive();
+    const id = setInterval(fetchLive, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     async function loadData() {
@@ -71,11 +86,11 @@ export const OverviewView: React.FC = () => {
     );
   }
 
-  const tempBox = latestCycle?.temp_c !== undefined ? Number(latestCycle.temp_c).toFixed(2) : "--";
-  const powerW = latestCycle?.power_w !== undefined ? Number(latestCycle.power_w).toFixed(1) : "--";
-  const humidity = latestCycle?.humidity_pct !== undefined ? Number(latestCycle.humidity_pct).toFixed(1) : "--";
-  const duty = latestCycle?.duty_cycle !== undefined ? (Number(latestCycle.duty_cycle) * 100).toFixed(0) : "--";
-  const isFaulted = latestCycle?.sensor_fault === 1 || latestCycle?.all_valid === 0;
+  const tempBox = liveEsp?.t_box !== undefined ? Number(liveEsp.t_box).toFixed(2) : (latestCycle?.temp_c !== undefined ? Number(latestCycle.temp_c).toFixed(2) : "--");
+  const powerW = liveEsp?.p !== undefined ? Number(liveEsp.p).toFixed(1) : (latestCycle?.power_w !== undefined ? Number(latestCycle.power_w).toFixed(1) : "--");
+  const humidity = liveEsp?.rh !== undefined ? Number(liveEsp.rh).toFixed(1) : (latestCycle?.humidity_pct !== undefined ? Number(latestCycle.humidity_pct).toFixed(1) : "--");
+  const duty = liveEsp?.duty !== undefined ? Number(liveEsp.duty).toFixed(0) : (latestCycle?.duty_cycle !== undefined ? (Number(latestCycle.duty_cycle) * 100).toFixed(0) : "--");
+  const isFaulted = liveEsp ? liveEsp.fault !== 0 : (latestCycle?.sensor_fault === 1 || latestCycle?.all_valid === 0);
 
   return (
     <div>
@@ -153,11 +168,62 @@ export const OverviewView: React.FC = () => {
         </div>
       </div>
 
+      {/* Peltier Thermal Split & Live Tariff Burn Row */}
+      <div className="metrics-row" style={{ marginTop: 12 }}>
+        <div className="metric-cell">
+          <div className="metric-label">Cold Side (DS#1)</div>
+          <div className="metric-value" style={{ color: "#38bdf8" }}>
+            {liveEsp?.t_cold !== undefined ? Number(liveEsp.t_cold).toFixed(2) : "--"}
+            <span className="metric-unit">°C</span>
+          </div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+            Cold Heatsink Plate
+          </div>
+        </div>
+
+        <div className="metric-cell">
+          <div className="metric-label">Hot Side (DS#2)</div>
+          <div className="metric-value" style={{ color: "#f97316" }}>
+            {liveEsp?.t_hot !== undefined ? Number(liveEsp.t_hot).toFixed(2) : "--"}
+            <span className="metric-unit">°C</span>
+          </div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+            Hardware Trip Limit: 65.0 °C
+          </div>
+        </div>
+
+        <div className="metric-cell">
+          <div className="metric-label">Peltier &Delta;T (Hot &minus; Cold)</div>
+          <div className="metric-value">
+            {liveEsp?.t_hot !== undefined && liveEsp?.t_cold !== undefined
+              ? (Number(liveEsp.t_hot) - Number(liveEsp.t_cold)).toFixed(2)
+              : "--"}
+            <span className="metric-unit">°C</span>
+          </div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+            Ambient (DHT11): {liveEsp?.t_amb !== undefined ? Number(liveEsp.t_amb).toFixed(1) : "--"} °C ({humidity}% RH)
+          </div>
+        </div>
+
+        <div className="metric-cell">
+          <div className="metric-label">Live Burn Rate (Est.)</div>
+          <div className="metric-value" style={{ color: "#eab308" }}>
+            {liveEsp?.p !== undefined
+              ? ((Number(liveEsp.p) / 1000) * (tariff?.current_rate || 8.5)).toFixed(3)
+              : "0.000"}
+            <span className="metric-unit">₹/hr</span>
+          </div>
+          <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
+            Bus: {liveEsp?.v !== undefined ? Number(liveEsp.v).toFixed(2) : "--"}V · {liveEsp?.i !== undefined ? Number(liveEsp.i).toFixed(2) : "--"}A
+          </div>
+        </div>
+      </div>
+
       {/* 24-Hour Tariff Clock & ToD Schedule Scrubber */}
       <TariffClockSlider
         tariff={tariff}
         runId={runId}
-        currentPowerW={latestCycle?.power_w !== undefined ? Number(latestCycle.power_w) : 0}
+        currentPowerW={liveEsp?.p !== undefined ? Number(liveEsp.p) : (latestCycle?.power_w !== undefined ? Number(latestCycle.power_w) : 0)}
       />
 
       {/* Instrument Panels Grid */}

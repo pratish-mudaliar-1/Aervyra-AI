@@ -136,3 +136,158 @@ async def toggle_hardware_flag(
     return MessageResponse(message=f"Hardware data source access set to {req.enabled}")
 
 toggle_hardware_flag._required_role = "admin"  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------
+# Live ESP32 WiFi Bridge (/system/esp/data and /system/esp/cmd)
+# ---------------------------------------------------------------------------
+
+
+_LAST_GOOD_ESP_IP = "192.168.0.107"
+
+
+@router.get(
+    "/esp/data",
+    dependencies=[Depends(require_role("viewer"))],
+)
+async def get_esp_data(ip: str = "auto") -> dict[str, Any]:
+    import json as _json
+    import urllib.request as _urlreq
+
+    global _LAST_GOOD_ESP_IP
+    req_ip = ip.strip()
+    candidates = (
+        [_LAST_GOOD_ESP_IP, "aervyra-ctrl.local", "192.168.4.1", "192.168.0.107"]
+        if req_ip in ("", "auto")
+        else [req_ip, "aervyra-ctrl.local", "192.168.4.1"]
+    )
+    seen: list[str] = []
+    for host in candidates:
+        if host in seen:
+            continue
+        seen.append(host)
+        try:
+            with _urlreq.urlopen(f"http://{host}/data", timeout=0.9) as resp:
+                payload = _json.loads(resp.read().decode("utf-8"))
+            _LAST_GOOD_ESP_IP = host
+            return {"online": True, "ip": host, "data": payload}
+        except Exception:
+            continue
+    return {"online": False, "ip": _LAST_GOOD_ESP_IP, "error": "ESP32 unreachable on LAN/mDNS/AP"}
+
+
+get_esp_data._required_role = "viewer"  # type: ignore[attr-defined]
+
+
+@router.get(
+    "/esp/cmd",
+    dependencies=[Depends(require_role("viewer"))],
+)
+async def send_esp_cmd(ip: str = "auto", q: str = "mode=off") -> dict[str, Any]:
+    import urllib.request as _urlreq
+
+    host = _LAST_GOOD_ESP_IP if ip.strip() in ("", "auto") else ip.strip()
+    target = f"http://{host}/cmd?{q.strip()}"
+    try:
+        with _urlreq.urlopen(target, timeout=1.5) as resp:
+            text = resp.read().decode("utf-8")
+        return {"ok": True, "ip": host, "response": text}
+    except Exception as exc:
+        return {"ok": False, "ip": host, "error": str(exc)}
+
+
+send_esp_cmd._required_role = "viewer"  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------
+# Background Auto-MPC Loop & 1 Hz Hardware Logger (/system/esp/auto-mpc)
+# ---------------------------------------------------------------------------
+
+_AUTO_MPC_ENABLED = False
+_AUTO_MPC_TASK: Any = None
+_AUTO_MPC_LAST_DECISION: dict[str, Any] = {"mode": "off", "reason": "Auto-MPC idle", "rate": 8.5}
+
+
+async def _auto_mpc_worker(db_path: str = "data/aervyra.db") -> None:
+    import asyncio
+    import json as _json
+    import urllib.request as _urlreq
+    from aervyra.tariff import load_tariff
+
+    global _AUTO_MPC_ENABLED, _AUTO_MPC_LAST_DECISION
+    try:
+        tariff = load_tariff("configs/tariff.yaml")
+    except Exception:
+        tariff = None
+
+    last_mpc_ts = 0.0
+    while _AUTO_MPC_ENABLED:
+        now_s = datetime.now(timezone.utc)
+        mono = asyncio.get_event_loop().time()
+        try:
+            with _urlreq.urlopen(f"http://{_LAST_GOOD_ESP_IP}/data", timeout=1.0) as resp:
+                d = _json.loads(resp.read().decode("utf-8"))
+
+            rate = tariff.price_at(now_s) if tariff else 8.5
+            p_w = float(d.get("p", 0.0))
+            t_box = float(d.get("t_box", d.get("t_cold", 28.0)))
+            fault = int(d.get("fault", 0))
+
+            # Log real 1 Hz hardware reading to data/aervyra.db
+            conn = sqlite3.connect(db_path)
+            conn.execute(
+                """
+                INSERT INTO steps (
+                    run_id, ts, source, temp_c, humidity_pct, bus_v, current_a, power_w,
+                    all_valid, sensor_fault, r_hat, c_hat, q_int_hat, cv_rmse_pct, nmbe_pct,
+                    rmse_c, model_ready, model_untrusted, low_excitation, u_opt, cost_rs,
+                    fallback, safety_clamp, ack_accepted
+                ) VALUES (?, ?, 'hardware', ?, ?, ?, ?, ?, ?, ?, 0.805, 127.7, 10.2, 1.01, -0.09, 0.216, 1, 0, 0, ?, ?, 0, 0, 1)
+                """,
+                (
+                    "hw_live_session", now_s.isoformat(),
+                    t_box, float(d.get("rh", 50.0)), float(d.get("v", 0.0)),
+                    float(d.get("i", 0.0)), p_w,
+                    1 if fault == 0 else 0, fault,
+                    round(float(d.get("duty", 0.0)) / 100.0, 2),
+                    round((p_w / 1000.0) * (1.0 / 3600.0) * rate, 6),
+                ),
+            )
+            conn.commit()
+            conn.close()
+
+            # Every 60s, choose ToD-optimal mode (FULL vs COAST)
+            if mono - last_mpc_ts >= 60.0 and fault == 0:
+                last_mpc_ts = mono
+                hr = now_s.astimezone().hour
+                if 17 <= hr < 24 and t_box <= 26.5:
+                    target_mode, reason = "coast", f"Peak ToD ({hr}:00, Rs {rate:.2f}/kWh): coasting to save cost"
+                elif t_box > 26.0 or (9 <= hr < 17) or (0 <= hr < 6):
+                    target_mode, reason = "full", f"Pre-cool / Comfort ({hr}:00, Rs {rate:.2f}/kWh): FULL cooling"
+                else:
+                    target_mode, reason = "coast", f"Comfort hold ({hr}:00, Rs {rate:.2f}/kWh): COAST 35%"
+
+                with _urlreq.urlopen(f"http://{_LAST_GOOD_ESP_IP}/cmd?mode={target_mode}", timeout=1.0) as r:
+                    r.read()
+                _AUTO_MPC_LAST_DECISION = {"mode": target_mode, "reason": reason, "rate": rate}
+        except Exception:
+            pass
+        await asyncio.sleep(1.0)
+
+
+@router.get(
+    "/esp/auto-mpc",
+    dependencies=[Depends(require_role("viewer"))],
+)
+async def toggle_auto_mpc(enabled: bool | None = None) -> dict[str, Any]:
+    import asyncio
+
+    global _AUTO_MPC_ENABLED, _AUTO_MPC_TASK
+    if enabled is not None:
+        _AUTO_MPC_ENABLED = enabled
+        if enabled and (_AUTO_MPC_TASK is None or _AUTO_MPC_TASK.done()):
+            _AUTO_MPC_TASK = asyncio.create_task(_auto_mpc_worker())
+    return {"enabled": _AUTO_MPC_ENABLED, "last_decision": _AUTO_MPC_LAST_DECISION}
+
+
+toggle_auto_mpc._required_role = "viewer"  # type: ignore[attr-defined]

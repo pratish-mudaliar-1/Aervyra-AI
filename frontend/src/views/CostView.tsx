@@ -13,8 +13,25 @@ export const CostView: React.FC = () => {
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [tariff, setTariff] = useState<TariffResponse | null>(null);
   const [cycles, setCycles] = useState<CycleItem[]>([]);
+  const [livePowerW, setLivePowerW] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const poll = async () => {
+      try {
+        const res = await fetch("/system/esp/data?ip=auto", { credentials: "include" });
+        if (!res.ok) return;
+        const j = await res.json();
+        if (j.online && j.data && j.data.p !== undefined) {
+          setLivePowerW(Number(j.data.p));
+        }
+      } catch {}
+    };
+    poll();
+    const id = setInterval(poll, 2000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     async function loadData() {
@@ -139,7 +156,7 @@ export const CostView: React.FC = () => {
       <TariffClockSlider
         tariff={tariff}
         runId={runId}
-        currentPowerW={cycles.length > 0 ? (cycles[cycles.length - 1].power_w || 0) : 0}
+        currentPowerW={livePowerW !== null ? livePowerW : (cycles.length > 0 ? (cycles[cycles.length - 1].power_w || 0) : 0)}
       />
 
       {/* Side-by-Side Comparison Matrix */}

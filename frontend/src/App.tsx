@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useAuth } from "./context/AuthContext";
 import { LeftRail, NAV_ROUTES } from "./components/LeftRail";
 import { TopBar } from "./components/TopBar";
+import { LiveEspPanel } from "./components/LiveEspPanel";
 import { LoginView } from "./views/LoginView";
 import { OverviewView } from "./views/OverviewView";
 import { LiveRunView } from "./views/LiveRunView";
@@ -83,6 +84,7 @@ export const App: React.FC = () => {
       <LeftRail currentRoute={currentRoute} onRouteChange={setCurrentRoute} />
       <div className="main-viewport">
         <TopBar />
+        <LiveEspPanel />
         <main className="content-pane">{renderView()}</main>
       </div>
     </div>

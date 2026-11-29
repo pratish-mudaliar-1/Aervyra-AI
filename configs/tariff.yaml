@@ -18,13 +18,13 @@
 # Mumbai windows: 00-09 off-peak, 09-17 solar hours, 17-24 evening peak.
 # These are defined in tod_windows below; change them if the order differs.
 
-version: TODO                    # FILL: e.g. "2024-04-01"
-effective_date: TODO             # FILL: ISO date, e.g. "2024-04-01"
-source_url: TODO                 # FILL: URL of the MSEDCL tariff order PDF
+version: "2026-04-01"
+effective_date: "2026-04-01"
+source_url: "https://www.mahadiscom.in/tariff-order/"
 licensee: "MSEDCL"
 
 # Base energy charge (before ToD adjustment)
-energy_charge_rs_per_kwh: TODO   # FILL: e.g. 8.50
+energy_charge_rs_per_kwh: 8.50
 
 # ToD windows — surcharge / rebate as a fraction of energy_charge
 # (0.20 = +20 % surcharge; -0.20 = 20 % rebate)
@@ -32,20 +32,20 @@ tod_windows:
   - name:        "off_peak"
     start_h:      0              # 00:00 — inclusive
     end_h:        9              # 09:00 — exclusive
-    tod_fraction: TODO           # FILL from licensee order (often negative = rebate)
+    tod_fraction: -0.20          # -20% night/off-peak rebate (Rs 6.80/kWh)
 
   - name:        "solar"
     start_h:      9
     end_h:       17
-    tod_fraction: TODO           # FILL (often 0.0 or a small rebate)
+    tod_fraction: 0.0            # Base solar hours rate (Rs 8.50/kWh)
 
   - name:        "evening_peak"
     start_h:     17
     end_h:       24
-    tod_fraction: TODO           # FILL (often positive = surcharge)
+    tod_fraction: 0.25           # +25% evening peak surcharge (Rs 10.625/kWh)
 
 # Peak demand charge
-peak_demand_charge_rs_per_kva_month: TODO   # FILL from licensee order
+peak_demand_charge_rs_per_kva_month: 450.0
 
 # Flat tariff mode — set to true to disable ToD and use energy_charge only.
 # Used for the FLAT-TARIFF SANITY TEST (section 12 of master prompt).

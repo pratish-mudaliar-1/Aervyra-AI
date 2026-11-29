@@ -43,8 +43,8 @@ sensor:
 # ── INA219 power meter ───────────────────────────────────────────────────────
 ina219:
   max_bus_v:   26.0             # INA219 datasheet max bus voltage [V]
-  max_current_a: 3.2            # INA219 typical max current [A]
-  max_power_w:  50.0            # Max expected bench power [W]
+  max_current_a: 5.0            # Upgraded R010 (10 mOhm) shunt max current [A]
+  max_power_w:  60.0            # Max expected bench power [W]
   accuracy_pct:  1.0            # 1% FSR measurement accuracy
 
 # ── Grey-box model (Peltier bench bounds) ────────────────────────────────────

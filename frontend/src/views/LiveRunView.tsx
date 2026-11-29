@@ -76,6 +76,28 @@ export const LiveRunView: React.FC = () => {
     // Periodic live step polling while active (1.5s interval)
     const pollInterval = setInterval(async () => {
       try {
+        const espRes = await fetch("/system/esp/data?ip=auto", { credentials: "include" }).catch(() => null);
+        if (espRes && espRes.ok) {
+          const ej = await espRes.json();
+          if (ej.online && ej.data) {
+            const d = ej.data;
+            const livePoint = {
+              step_id: Date.now(),
+              ts: new Date().toISOString(),
+              temp_c: Number(d.t_box ?? d.t_cold ?? 0),
+              power_w: Number(d.p ?? 0),
+              duty_cycle: Number(d.duty ?? 0) / 100.0,
+              humidity_pct: Number(d.rh ?? 50),
+              bus_v: Number(d.v ?? 0),
+              current_a: Number(d.i ?? 0),
+              sensor_fault: Number(d.fault ?? 0),
+              all_valid: Number(d.fault ?? 0) === 0 ? 1 : 0,
+            } as unknown as CycleItem;
+            setCycles((prev) => [...prev, livePoint].slice(-250));
+            setStreamStatus("live");
+            return;
+          }
+        }
         const res = await api.getRunCycles(runId, 10, 0);
         const newItems = (res.cycles || []) as CycleItem[];
         if (newItems.length > 0) {

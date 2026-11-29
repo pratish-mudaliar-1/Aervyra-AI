@@ -1,3 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aervyra"
+version = "0.1.0"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic",
+    "pyyaml",
+    "numpy",
+    "scipy",
+    "pyserial",
+    "passlib[bcrypt]",
+    "bcrypt",
+    "pyjwt",
+]
+
+[tool.setuptools.packages.find]
+include = ["aervyra*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]

@@ -57,7 +57,7 @@ class HttpPlant(PlantInterface):
     def __init__(
         self,
         device_id: str = "peltier_a",
-        base_url: str = "http://192.168.0.108/data",
+        base_url: str = "http://aervyra-ctrl.local/data",
         http_timeout_ms: int = 700,
         actuation_enabled: bool = False,
         poll_interval_s: float = 1.0,
@@ -162,7 +162,11 @@ class HttpPlant(PlantInterface):
             self.stats["commands_refused_shadow"] += 1
             return Ack(ts=now, seq=command.seq, accepted=False, reason=reason)
 
-        url = f"{self._cmd_url_base}?mode={command.mode}"
+        duty_val = getattr(command, "duty", None)
+        if duty_val is not None:
+            url = f"{self._cmd_url_base}?duty={max(0, min(100, int(duty_val)))}"
+        else:
+            url = f"{self._cmd_url_base}?mode={command.mode}"
         if command.reset:
             url += "&reset=1"
 
