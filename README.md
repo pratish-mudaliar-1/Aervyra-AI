@@ -154,9 +154,8 @@ Deterministic Control / Fallback → SQLite WAL Logging → ASHRAE 14 M&V Accoun
 git clone https://github.com/pratish-mudaliar-1/Aervyra-AI.git
 cd Aervyra-AI
 
-# Install Python backend dependencies
+# Install Python backend dependencies (editable package + runtime deps)
 pip install -e .
-pip install httpx2 httpcore2 python-multipart aiofiles aiohttp requests
 
 # Install frontend dependencies
 cd frontend
@@ -164,12 +163,14 @@ npm install
 cd ..
 ```
 
-### 2. Seed Demo Datasets & Initialize Database
+### 2. Initialize Database & Load Real Bench Data
 
 ```bash
-# Populate data/aervyra.db with 6 rich benchmark runs (nominal, heatwave, fault resilience, peak arbitrage)
-python scripts/seed_rich_demo_datasets.py
+# Create SQLite schema & default admin account
 python scripts/seed_backend.py
+
+# Fit 1R1C Grey-Box model from real ESP32 CSV logs & populate hardware runs
+python scripts/load_our_bench_data.py
 ```
 
 ### 3. Launch Services
@@ -185,10 +186,12 @@ cd frontend
 npm run dev
 ```
 
-Open your browser at **`http://localhost:5173`**.
+Open your browser at **`http://localhost:5173`** and log in with **`admin` / `AdminSecure123!`**.
 
-- **Guest Access**: Viewer mode is enabled by default for seamless exploration.
-- **Admin Access**: Log in with username `admin` and password `AdminSecure123!` to test user management and data imports.
+### 4. Live ESP32 & Auto-MPC Quick Check
+- **Auto-Discovery:** The backend (`/system/esp/data?ip=auto`) automatically probes `aervyra-ctrl.local` (mDNS), `192.168.0.107` (LAN), and `192.168.4.1` (AP fallback `Aervyra-Bench` / `aervyra123`).
+- **Live Control Bar (`LiveEspPanel`):** Available at the top of every page — `START/STOP`, `COAST (35%)`, `FULL (100%)`, Manual PWM slider, **Auto-MPC** toggle, and **Demo 15:30 Solar / Demo 19:30 Peak / Real Clock** buttons.
+- **Software Handoff Doc:** See [`docs/AERVYRA_AVISHKAR_HANDOFF.md`](docs/AERVYRA_AVISHKAR_HANDOFF.md) for remaining integration tasks and architecture notes.
 
 ---
 
